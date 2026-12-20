@@ -20,7 +20,7 @@
 | --- | --- |
 | uv 工作区（core / adapters / index / eval / api） | `pyproject.toml`、各成员 `pyproject.toml`、`uv.lock` |
 | 代码质量门禁 | `pyproject.toml` 的 ruff / mypy 配置、`.github/workflows/ci.yml`、`.pre-commit-config.yaml` |
-| Docker Compose（postgres / redis / api / worker / web） | `deploy/docker-compose.yml`、`deploy/Dockerfile.api`、`deploy/Dockerfile.web`、`.env.example` |
+| Docker Compose（postgres / redis / api / worker / web） | `deploy/docker-compose.yml`、`deploy/Dockerfile.api`、`deploy/Dockerfile.web`、`.env.example`；`scripts/dev-up.sh` 自动探测空闲端口并生成 `.env`（避免与本机 5432/6379 冲突） |
 | 四层数据模型 + 迁移 | `apps/api/obs_api/models.py`、`apps/api/alembic/versions/0001_initial.py`（含 `pg_trgm`/`unaccent` 扩展与 GIN 索引） |
 | 连接器接口 v0 + 能力声明 | `packages/core/obs_core/models.py`（`AdapterManifest` 等）、`packages/adapters/obs_adapters/base.py` |
 | 数据源许可核查记录（8 份） | `docs/sources/{gutenberg,openlibrary,standardebooks,internetarchive,googlebooks,doab,oapen,shuge}.md` |

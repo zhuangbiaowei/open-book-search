@@ -44,17 +44,15 @@ docker compose -f deploy/docker-compose.yml exec api obs sync --max-batches 5
 前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)、Node 20+、Docker。
 
 ```bash
-# 1) 依赖：PostgreSQL + Redis（若本机 5432/6379 被占用，可设置 OBS_POSTGRES_PORT/OBS_REDIS_PORT）
+# 1) 依赖：PostgreSQL + Redis
+#    脚本会自动避开被占用的端口（如本机已有 5432 的 PostgreSQL 时改用 5433），
+#    并把实际端口写入根目录 .env（deploy/.env 指向它，供 docker compose 使用）。
 ./scripts/dev-up.sh
 
 # 2) 安装 Python 工作区（5 个成员包）与开发依赖
 uv sync --all-packages --python 3.13
 
-# 3) 配置环境变量（本地默认值见 .env.example，端口与 compose 暴露端口保持一致即可）
-export OBS_DATABASE_URL=postgresql+psycopg://obs:obs@localhost:5432/obs
-export OBS_REDIS_URL=redis://localhost:6379/0
-
-# 4) 数据库迁移
+# 3) 数据库迁移（.env 会被自动读取，无需手动 export）
 uv run obs db upgrade head
 
 # 5) 启动 API（http://localhost:8000）
@@ -64,6 +62,11 @@ uv run obs serve --port 8000
 # 6) 启动 Web（http://localhost:3000，同源代理 /api → API）
 cd apps/web && npm install && OBS_API_INTERNAL_URL=http://localhost:8000 npm run dev
 ```
+
+> 端口说明：`scripts/dev-up.sh` 会复用已在运行的容器端口；需要指定端口时可显式传入
+> `OBS_POSTGRES_PORT=55432 OBS_REDIS_PORT=56379 ./scripts/dev-up.sh`。若 `.env` 不存在，
+> 脚本会先复制 `.env.example` 再写入连接串；`.env` 与 `deploy/.env` 均已被 `.gitignore` 忽略。
+> 若曾用旧脚本启动失败，可先执行 `docker compose -f deploy/docker-compose.yml down` 再重新运行。
 
 后台 worker（同步 / 可用性探测 / 索引重建，需要 Redis）：
 
