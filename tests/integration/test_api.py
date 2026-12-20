@@ -1,0 +1,505 @@
+from __future__ import annotations
+
+import pytest
+from obs_api.ingest import IngestService
+from obs_core.models import (
+    AccessStatus,
+    AccessType,
+    AdapterAccessPoint,
+    AdapterRecord,
+    AdapterSearchResult,
+    AvailabilityResult,
+    Format,
+    SyncBatch,
+)
+from obs_core.ulid import new_ulid
+
+from tests.integration.conftest import disable_live_network
+
+pytestmark = pytest.mark.integration
+
+
+def _pride_gutenberg(**overrides) -> AdapterRecord:
+    base = dict(
+        source_id="gutenberg",
+        source_record_id="1342",
+        title="Pride and Prejudice",
+        authors=["Austen, Jane"],
+        language="en",
+        subjects=["Courtship -- Fiction", "England -- Fiction"],
+        formats=[Format.EPUB, Format.TXT],
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.FREE_DOWNLOAD,
+                url="https://www.gutenberg.org/ebooks/1342.epub3.images",
+                format=Format.EPUB,
+                drm_free=True,
+            )
+        ],
+        metadata_license="public_domain",
+        source_url="https://www.gutenberg.org/ebooks/1342",
+    )
+    base.update(overrides)
+    return AdapterRecord(**base)  # type: ignore[arg-type]
+
+
+def _pride_openlibrary(**overrides) -> AdapterRecord:
+    base = dict(
+        source_id="openlibrary",
+        source_record_id="OL66554W",
+        title="Pride and Prejudice",
+        authors=["Jane Austen"],
+        language="en",
+        published_year=1813,
+        isbn13="9780141439518",
+        subjects=["Courtship", "Fiction"],
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.FREE_ONLINE_READ,
+                url="https://archive.org/details/prideandprejudice00aust",
+            )
+        ],
+        metadata_license="cc0",
+        source_url="https://openlibrary.org/works/OL66554W",
+        cover_url="https://covers.openlibrary.org/b/id/1067072-M.jpg",
+    )
+    base.update(overrides)
+    return AdapterRecord(**base)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# 基础接口
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_root_and_health(client):
+    root = await client.get("/")
+    assert root.status_code == 200
+    assert root.json()["name"] == "OpenBookSearch"
+    health = await client.get("/api/v1/health")
+    assert health.status_code == 200
+    payload = health.json()
+    assert payload["status"] == "ok"
+    assert payload["checks"]["db"] == "ok"
+    assert payload["mode"] == "private"
+    healthz = await client.get("/healthz")
+    assert healthz.json() == {"status": "ok"}
+
+
+@pytest.mark.asyncio
+async def test_search_requires_a_query(client):
+    response = await client.get("/api/v1/search")
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["code"] == "OBS-QRY-001"
+    assert error["trace_id"]
+
+
+@pytest.mark.asyncio
+async def test_search_validation_error_shape(client):
+    response = await client.get("/api/v1/search", params={"q": "x", "page_size": 500})
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "OBS-REQ-001"
+    assert error["details"]["errors"]
+
+
+@pytest.mark.asyncio
+async def test_unknown_work_returns_structured_404(client):
+    response = await client.get("/api/v1/works/NOPE")
+    assert response.status_code == 404
+    body = response.json()["error"]
+    assert body["code"] == "OBS-WORK-404"
+    edition = await client.get("/api/v1/editions/NOPE")
+    assert edition.status_code == 404
+    assert edition.json()["error"]["code"] == "OBS-EDITION-404"
+
+
+# ---------------------------------------------------------------------------
+# 搜索 → 归并 → 详情
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_ingest_dedupes_same_work_and_search_returns_single_result(container, client):
+    disable_live_network(container)
+    results = await container.ingest.ingest_records(
+        [_pride_gutenberg(), _pride_openlibrary()], actor="test"
+    )
+    assert len(results) == 2
+    assert results[0].created_work is True
+    assert results[1].created_work is False
+    assert results[0].work_id == results[1].work_id
+    assert results[1].decision_type == "auto_merge"
+    assert await container.index.count() == 1
+
+    response = await client.get("/api/v1/search", params={"q": "pride and prejudice"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["results"]) == 1
+    assert payload["partial"] is False
+    assert payload["failed_sources"] == []
+    item = payload["results"][0]
+    assert item["title"] == "Pride and Prejudice"
+    assert item["authors"] == ["jane austen"]
+    assert set(item["source_ids"]) == {"gutenberg", "openlibrary"}
+    assert item["access_summary"]["free_download"] == 1
+    assert item["access_summary"]["free_online_read"] == 1
+    assert item["primary_access"]["access_type"] == "free_download"
+    assert item["available_formats"] == ["epub"]
+    assert payload["rank_config_version"] == "v1"
+    assert payload["timings_ms"]["total"] >= 0
+
+
+@pytest.mark.asyncio
+async def test_isbn_search_marks_matched_edition_and_detail_expands_versions(container, client):
+    disable_live_network(container)
+    results = await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])
+    work_id = results[0].work_id
+
+    search = await client.get("/api/v1/search", params={"isbn": "978-0-14-143951-8", "explain": "true"})
+    assert search.status_code == 200
+    payload = search.json()
+    assert len(payload["results"]) == 1
+    result = payload["results"][0]
+    assert result["score"]["identifier_exact"] is True
+    assert result["score"]["version"] == "v1"
+    assert result["matched_edition_id"] == results[1].edition_id
+
+    detail = await client.get(f"/api/v1/works/{work_id}")
+    assert detail.status_code == 200
+    work = detail.json()
+    assert work["title"] == "Pride and Prejudice"
+    assert work["first_published_year"] == 1813
+    assert work["cover_url"].startswith("https://covers.openlibrary.org/")
+    assert len(work["editions"]) == 2
+    assert {s["source_id"] for s in work["metadata_sources"]} == {"gutenberg", "openlibrary"}
+    access_points = [
+        ap
+        for edition in work["editions"]
+        for resource in edition["resources"]
+        for ap in resource["access_points"]
+    ]
+    assert {ap["access_type"] for ap in access_points} == {"free_download", "free_online_read"}
+    assert all(ap["access_type_label"] for ap in access_points)
+    assert all(ap["last_checked_at"] is None for ap in access_points)
+
+    edition = await client.get(f"/api/v1/editions/{results[0].edition_id}")
+    assert edition.status_code == 200
+    assert edition.json()["edition_id"] == results[0].edition_id
+
+
+@pytest.mark.asyncio
+async def test_live_federation_results_are_ingested_and_partial_failures_reported(container, client):
+    for adapter in container.registry.live():
+
+        async def fake_search(query, _adapter=adapter):
+            if _adapter.source_id == "gutenberg":
+                return AdapterSearchResult(source_id="gutenberg", records=[_pride_gutenberg()])
+            if _adapter.source_id == "openlibrary":
+                from obs_adapters.base import AdapterError
+
+                raise AdapterError("boom", _adapter.source_id)
+            return AdapterSearchResult(source_id=_adapter.source_id, records=[])
+
+        adapter.search = fake_search  # type: ignore[method-assign]
+
+    response = await client.get("/api/v1/search", params={"q": "pride and prejudice"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["partial"] is True
+    assert payload["failed_sources"] == ["openlibrary"]
+    assert len(payload["results"]) == 1
+    assert payload["results"][0]["source_ids"] == ["gutenberg"]
+    # 实时结果同步落库并进入索引
+    assert await container.index.count() == 1
+    again = await client.get("/api/v1/search", params={"q": "pride and prejudice"})
+    assert again.status_code == 200
+    assert len(again.json()["results"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_access_type_and_format_filters(container, client):
+    disable_live_network(container)
+    await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])
+
+    free = await client.get("/api/v1/search", params={"q": "pride", "access_type": "free_download"})
+    assert free.status_code == 200
+    assert len(free.json()["results"]) == 1
+
+    borrow = await client.get("/api/v1/search", params={"q": "pride", "access_type": "library_borrow"})
+    assert borrow.status_code == 200
+    assert borrow.json()["results"] == []
+
+    pdf = await client.get("/api/v1/search", params={"q": "pride", "format": "pdf"})
+    assert pdf.status_code == 200
+    assert pdf.json()["results"] == []
+
+
+@pytest.mark.asyncio
+async def test_sort_by_availability_and_year(container, client):
+    disable_live_network(container)
+    await container.ingest.ingest_records(
+        [
+            _pride_gutenberg(),
+            _pride_openlibrary(),
+            AdapterRecord(
+                source_id="googlebooks",
+                source_record_id="gb1",
+                title="Pride and Prejudice",
+                authors=["Jane Austen"],
+                language="en",
+                published_year=2003,
+                isbn13="9780141439518",
+                access_points=[
+                    AdapterAccessPoint(
+                        access_type=AccessType.PURCHASE,
+                        url="https://play.google.com/store/books/details?id=gb1",
+                        price=9.99,
+                        currency="USD",
+                    )
+                ],
+                metadata_license="google_books_api_terms",
+            ),
+        ]
+    )
+    for sort in ("relevance", "availability", "year"):
+        response = await client.get("/api/v1/search", params={"q": "pride", "sort": sort})
+        assert response.status_code == 200
+        assert len(response.json()["results"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_reingest_same_source_record_is_idempotent(container):
+    service: IngestService = container.ingest
+    first = await service.ingest_records([_pride_gutenberg()])
+    second = await service.ingest_records(
+        [_pride_gutenberg(title="Pride and Prejudice (Updated)")]
+    )
+    assert first[0].edition_id == second[0].edition_id
+    assert second[0].decision_type == "existing_resource"
+    async with container.session_factory() as session:
+        from obs_api.models import Edition, Resource, Work
+        from sqlalchemy import func, select
+
+        assert (await session.execute(select(func.count()).select_from(Work))).scalar_one() == 1
+        assert (await session.execute(select(func.count()).select_from(Edition))).scalar_one() == 1
+        assert (await session.execute(select(func.count()).select_from(Resource))).scalar_one() == 1
+
+
+# ---------------------------------------------------------------------------
+# 数据源
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_sources_endpoint_exposes_manifests_and_health(client):
+    response = await client.get("/api/v1/sources")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] == 8
+    by_id = {source["id"]: source for source in payload["sources"]}
+    assert by_id["gutenberg"]["supports_live_search"] is True
+    assert by_id["doab"]["supports_bulk_sync"] is True
+    assert by_id["standardebooks"]["requires_auth"] is True
+    assert by_id["shuge"]["kind"] == "chinese_classics"
+    for source in payload["sources"]:
+        assert source["health"]["status"] in {"ok", "error", "unknown", "needs_auth", "syncing", "disabled"}
+        assert source["access_types"]
+        assert source["rate_limit"]["requests_per_minute"] > 0
+
+
+@pytest.mark.asyncio
+async def test_sync_service_persists_cursor_and_health(container):
+    adapter = container.registry.get("doab")
+    assert adapter is not None
+    calls: list[str | None] = []
+
+    async def fake_sync(cursor=None):
+        calls.append(cursor)
+        if cursor is None:
+            return SyncBatch(records=[_doab_record()], next_cursor="c2", done=False)
+        return SyncBatch(records=[], next_cursor=None, done=True)
+
+    adapter.sync_metadata = fake_sync  # type: ignore[method-assign]
+
+    first = await container.sync_service.sync_source("doab", max_batches=1)
+    assert first["status"] == "paused"
+    assert first["records"] == 1 and first["ingested"] == 1
+    assert first["cursor"] == "c2"
+    states = {s["source_id"]: s for s in await container.sync_service.states()}
+    assert states["doab"]["cursor"] == "c2"
+    assert states["doab"]["status"] == "paused"
+
+    second = await container.sync_service.sync_source("doab", max_batches=5)
+    assert calls == [None, "c2"]
+    assert second["done"] is True and second["status"] == "idle"
+
+    sources = {s["id"]: s for s in await container.source_service.list_sources()}
+    assert sources["doab"]["health"]["status"] == "ok"
+    assert await container.index.count() == 1
+
+
+def _doab_record() -> AdapterRecord:
+    return AdapterRecord(
+        source_id="doab",
+        source_record_id="oai:directory.doabooks.org:20.500.12854/100001",
+        title="Open Knowledge and the Future of Scholarly Books",
+        authors=["Rivera, Maria"],
+        language="en",
+        published_year=2023,
+        isbn13="9781234567897",
+        doi="10.1234/doab.2023.001",
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.FREE_DOWNLOAD,
+                url="https://library.oapen.org/handle/20.500.12854/100001",
+            )
+        ],
+        metadata_license="CC BY 4.0",
+        source_url="https://library.oapen.org/handle/20.500.12854/100001",
+    )
+
+
+@pytest.mark.asyncio
+async def test_sync_failure_marks_source_needs_auth(container):
+    adapter = container.registry.get("standardebooks")
+    assert adapter is not None
+    from obs_adapters.base import AdapterError
+
+    async def raise_auth(cursor=None):
+        raise AdapterError("standardebooks OPDS feed requires credentials", "standardebooks", 401)
+
+    adapter.sync_metadata = raise_auth  # type: ignore[method-assign]
+    stats = await container.sync_service.sync_source("standardebooks", max_batches=1)
+    assert stats["status"] == "error"
+    sources = {s["id"]: s for s in await container.source_service.list_sources()}
+    assert sources["standardebooks"]["health"]["status"] == "needs_auth"
+    assert "credentials" in (sources["standardebooks"]["health"]["last_error"] or "")
+
+
+# ---------------------------------------------------------------------------
+# 可用性探测 / 反馈 / 重定向 / 只读模式
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_availability_probe_updates_status_and_reindexes(container):
+    disable_live_network(container)
+    await container.ingest.ingest_records([_pride_gutenberg()])
+    adapter = container.registry.get("gutenberg")
+
+    async def fake_probe(point):
+        return AvailabilityResult(
+            status=AccessStatus.VALID, http_status=200, latency_ms=42, checked_at=None
+        )
+
+    adapter.check_availability = fake_probe  # type: ignore[method-assign]
+    stats = await container.availability.probe_due(limit=10)
+    assert stats["checked"] == 1
+    assert stats["valid"] == 1
+
+    search = await container.search_service.search(
+        __import__("obs_core.models", fromlist=["Query"]).Query(text="pride and prejudice")
+    )
+    access = search["results"][0]["access_points"][0]
+    assert access["status"] == "valid"
+    assert access["last_checked_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_feedback_accepts_registered_domain_and_rejects_others(client):
+    ok = await client.post(
+        "/api/v1/feedback",
+        json={
+            "target_url": "https://www.gutenberg.org/ebooks/1342",
+            "kind": "broken_link",
+            "note": "404 on epub link",
+        },
+    )
+    assert ok.status_code == 202
+    assert ok.json()["status"] == "open"
+
+    bad_domain = await client.post(
+        "/api/v1/feedback",
+        json={"target_url": "https://evil.example.com/x", "kind": "broken_link"},
+    )
+    assert bad_domain.status_code == 400
+    assert bad_domain.json()["error"]["code"] == "OBS-FB-002"
+
+    bad_kind = await client.post(
+        "/api/v1/feedback",
+        json={"target_url": "https://www.gutenberg.org/ebooks/1342", "kind": "nonsense"},
+    )
+    assert bad_kind.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_work_merge_redirect_returns_target_work(container, client):
+    results = await container.ingest.ingest_records([_pride_gutenberg()])
+    target_id = results[0].work_id
+    old_id = new_ulid()
+    async with container.session_factory() as session:
+        from obs_api.models import WorkMerge
+
+        session.add(WorkMerge(merged_work_id=old_id, target_work_id=target_id))
+        await session.commit()
+
+    response = await client.get(f"/api/v1/works/{old_id}")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["work_id"] == target_id
+    assert payload["redirected_from"] == old_id
+
+
+@pytest.mark.asyncio
+async def test_readonly_mode_rejects_feedback(container):
+    from obs_api.errors import ReadOnlyModeError
+    from obs_api.feedback_service import FeedbackService
+
+    readonly_settings = container.settings.model_copy(update={"mode": "readonly"})
+    service = FeedbackService(container.session_factory, container.registry, readonly_settings)
+    with pytest.raises(ReadOnlyModeError):
+        await service.submit("https://www.gutenberg.org/ebooks/1342", "broken_link")
+
+
+@pytest.mark.asyncio
+async def test_index_rebuild_restores_index_from_database(container):
+    await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])
+    assert await container.index.count() == 1
+    await container.index.delete(await container.index.list_work_ids())
+    assert await container.index.count() == 0
+    stats = await container.rebuild_index()
+    assert stats["works"] == 1
+    assert stats["indexed"] == 1
+    assert await container.index.count() == 1
+
+
+@pytest.mark.asyncio
+async def test_public_mode_rate_limit_and_api_key(container):
+    import httpx
+    from obs_api.main import create_app
+
+    disable_live_network(container)
+
+    public_settings = container.settings.model_copy(
+        update={"mode": "public", "api_key": "secret-key", "public_rate_limit_per_minute": 2}
+    )
+    app = create_app(container=container, settings=public_settings)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http_client:
+        no_key = await http_client.get("/api/v1/search", params={"q": "pride"})
+        assert no_key.status_code == 401
+        assert no_key.json()["error"]["code"] == "OBS-AUTH-001"
+
+        headers = {"X-API-Key": "secret-key"}
+        first = await http_client.get("/api/v1/search", params={"q": "pride"}, headers=headers)
+        second = await http_client.get("/api/v1/search", params={"q": "pride"}, headers=headers)
+        third = await http_client.get("/api/v1/search", params={"q": "pride"}, headers=headers)
+        assert first.status_code == 200 and second.status_code == 200
+        assert third.status_code == 429
+        assert third.json()["error"]["code"] == "OBS-RATE-429"
+
+        health = await http_client.get("/api/v1/health")
+        assert health.status_code == 200

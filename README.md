@@ -1,0 +1,203 @@
+# OpenBookSearch（OBS）
+
+面向全球电子书资源的**开放式聚合搜索引擎**：只聚合图书元数据与获取入口，**不存储、不分发电子书文件**。
+
+- 让任何一本书都能够被发现，让每一个读者都能够找到适合自己的图书获取渠道。
+- 数据源通过标准 `SourceAdapter` 协议可插拔接入；同一著作在搜索结果中只占一条主结果，版本与获取入口在详情页展开。
+- 每个入口都标注获取方式（免费下载 / 在线阅读 / 借阅 / 机构订阅 / 购买 / 仅书目信息 / 权利状态尚未确认）与最近验证时间。
+
+## 文档导航
+
+| 文档 | 内容 |
+| --- | --- |
+| [产品规划.md](产品规划.md) | 产品定位、范围、路线图、成功指标、明确不做的事 |
+| [开发计划.md](开发计划.md) | 里程碑与任务分解、接口契约、测试与评测、风险 |
+| [系统架构.md](系统架构.md) | C4 视图、模块边界、数据流、数据模型、ADRs、演进路径 |
+| [docs/connector-guide.md](docs/connector-guide.md) | 连接器开发指南（半天内新增一个数据源） |
+| [docs/sources/](docs/sources/) | 8 个数据源的许可/条款/字段/访问类型核查记录 |
+| [docs/adr/](docs/adr/) | 架构决策记录（ADR-0001 ~ 0006） |
+| [docs/phase1-status.md](docs/phase1-status.md) | Phase 1（MVP）完成情况与验收证据 |
+
+## 快速开始（Docker Compose）
+
+```bash
+cp .env.example .env                     # 按需修改（默认 private 模式，无需 API Key）
+docker compose -f deploy/docker-compose.yml up -d --build
+# 首次启动会自动执行数据库迁移
+curl -s http://localhost:8000/api/v1/health
+# Web UI:      http://localhost:3000
+# REST API:    http://localhost:8000/api/v1/search?q=pride+and+prejudice
+# OpenAPI 文档: http://localhost:8000/api/docs
+```
+
+首次启动后可拉取批量数据源（DOAB / OAPEN / Standard Ebooks）：
+
+```bash
+docker compose -f deploy/docker-compose.yml exec api obs sync --max-batches 5
+```
+
+> 说明：部分数据源（Open Library / Internet Archive / Google Books / Gutendex / 书格）在特定网络环境下可能不可达。
+> 不可达时搜索仍会返回本地索引结果，并在响应中标记 `"partial": true` 与 `failed_sources`。
+
+## 本地开发
+
+前置：Python 3.12+、[uv](https://docs.astral.sh/uv/)、Node 20+、Docker。
+
+```bash
+# 1) 依赖：PostgreSQL + Redis（若本机 5432/6379 被占用，可设置 OBS_POSTGRES_PORT/OBS_REDIS_PORT）
+./scripts/dev-up.sh
+
+# 2) 安装 Python 工作区（5 个成员包）与开发依赖
+uv sync --all-packages --python 3.13
+
+# 3) 配置环境变量（本地默认值见 .env.example，端口与 compose 暴露端口保持一致即可）
+export OBS_DATABASE_URL=postgresql+psycopg://obs:obs@localhost:5432/obs
+export OBS_REDIS_URL=redis://localhost:6379/0
+
+# 4) 数据库迁移
+uv run obs db upgrade head
+
+# 5) 启动 API（http://localhost:8000）
+uv run obs serve --port 8000
+#    或：uv run uvicorn obs_api.main:app --reload --port 8000
+
+# 6) 启动 Web（http://localhost:3000，同源代理 /api → API）
+cd apps/web && npm install && OBS_API_INTERNAL_URL=http://localhost:8000 npm run dev
+```
+
+后台 worker（同步 / 可用性探测 / 索引重建，需要 Redis）：
+
+```bash
+uv run arq obs_api.worker.WorkerSettings
+```
+
+### 常用命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `uv run obs db upgrade head` | 执行数据库迁移（含 pg_trgm 扩展与索引） |
+| `uv run obs sync [--source doab] [--max-batches 5]` | 批量同步元数据（游标持久化、断点续跑） |
+| `uv run obs probe --limit 200` | 探测获取入口可用性，更新状态与重新索引 |
+| `uv run obs index rebuild` | 由数据库重建搜索索引（并清理孤儿文档） |
+| `uv run obs sources list` | 查看数据源清单与健康状态 |
+| `uv run pytest tests/unit tests/adapters -q` | 单元测试 + 连接器契约测试（离线） |
+| `OBS_TEST_DATABASE_URL=... uv run pytest tests/integration -q` | 集成测试（需 PostgreSQL） |
+| `uv run python -m obs_eval.generate_seed` | 生成 200 道评测题库（`packages/eval/queries/seed.jsonl`） |
+| `uv run python -m obs_eval run --api http://localhost:8000` | 对运行中的 API 跑搜索评测并输出指标报告 |
+| `uv run python -m obs_eval dedup` | 归并准确率评测（离线，`packages/eval/dedup_pairs.jsonl`） |
+
+## REST API v1
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/search` | `q / title / author / isbn / doi / publisher / year_from / year_to / lang / access_type / format / sort / page / page_size / explain` |
+| GET | `/api/v1/works/{work_id}` | 著作详情（展开版本、资源、获取入口、元数据来源） |
+| GET | `/api/v1/editions/{edition_id}` | 版本详情 |
+| GET | `/api/v1/sources` | 数据源清单、能力声明与健康状态 |
+| GET | `/api/v1/health` | 存活与依赖健康 |
+| POST | `/api/v1/feedback` | 报告坏链/纠错（URL 必须在已注册数据源域名内） |
+
+示例：
+
+```bash
+curl -s 'http://localhost:8000/api/v1/search?q=pride+and+prejudice' | jq '.results[0] | {work_id, title, access_summary, primary_access}'
+curl -s 'http://localhost:8000/api/v1/search?isbn=9780141439518&explain=true' | jq '.results[0].score'
+curl -s 'http://localhost:8000/api/v1/search?q=史记&lang=zh'
+curl -s 'http://localhost:8000/api/v1/works/<work_id>'
+```
+
+搜索响应要点：
+
+- `results[]`：**同一著作（Work）只出现一条主结果**，包含 `access_summary`、`primary_access`、`available_formats`、`source_ids`；`explain=true` 时附带排序特征分解（`score.version` 为 `config/ranking.yaml` 的版本号）。
+- `partial` + `failed_sources[]`：部分实时数据源超时/失败时的降级语义（请求仍返回已获得的结果）。
+- 错误统一为 `{"error": {"code", "message", "details", "trace_id"}}`，如 `OBS-QRY-001`、`OBS-REQ-001`、`OBS-WORK-404`、`OBS-RATE-429`、`OBS-AUTH-001`。
+- 每个响应带 `X-Request-ID` 与 `X-Response-Time-ms` 头。
+
+运行模式（`OBS_MODE`）：
+
+| 模式 | 行为 |
+| --- | --- |
+| `private`（默认） | 无鉴权，本机/内网使用 |
+| `public` | 按 IP 限流（`OBS_PUBLIC_RATE_LIMIT_PER_MINUTE`），可选 `OBS_API_KEY`（`X-API-Key` 或 `Authorization: Bearer`） |
+| `readonly` | 禁止反馈写入等写路径 |
+
+## 目录结构
+
+```
+open-book-search/
+├─ apps/
+│  ├─ api/                     FastAPI 服务、REST 路由、services、worker、CLI、alembic 迁移
+│  └─ web/                     Next.js 15 Web UI（搜索 / 结果 / 详情 / 数据源）
+├─ packages/
+│  ├─ core/                    领域模型、归一化、归并、查询规划、排序（纯 Python）
+│  ├─ adapters/                连接器基类、限流/熔断、8 个内置连接器
+│  ├─ index/                   SearchIndex 端口 + PostgreSQL FTS/trgm 实现
+│  └─ eval/                    评测题库生成器、指标、回归 CLI、归并评测
+├─ config/                     sources.yaml / ranking.yaml / resolve.yaml
+├─ deploy/                     docker-compose.yml、Dockerfile.api、Dockerfile.web
+├─ docs/                       ADR、数据源核查记录、连接器指南、Phase 1 验收记录
+├─ tests/                      unit / adapters（离线回放）/ integration（PostgreSQL）
+├─ scripts/dev-up.sh           本地启动 postgres + redis
+└─ Makefile
+```
+
+## 内置数据源（8 个）
+
+| ID | 名称 | 类型 | 能力 | 访问类型 |
+| --- | --- | --- | --- | --- |
+| `gutenberg` | Project Gutenberg（Gutendex） | 公共版权书库 | 实时 + 分页同步 | 免费下载 |
+| `openlibrary` | Open Library | 数字图书馆 | 实时 | 在线阅读 / 借阅 / 仅书目 |
+| `internetarchive` | Internet Archive | 数字图书馆 | 实时 | 免费下载 / 借阅 / 未确认 |
+| `googlebooks` | Google Books | 图书元数据 | 实时 | 在线阅读 / 购买 / 仅书目 |
+| `doab` | Directory of Open Access Books | 开放学术 | OAI-PMH 批量同步 | 免费下载 |
+| `oapen` | OAPEN Library | 开放学术 | OAI-PMH 批量同步 | 免费下载 |
+| `standardebooks` | Standard Ebooks | 公共版权书库 | OPDS 批量同步（需凭据） | 免费下载 |
+| `shuge` | 书格 | 中文古籍 | 实时 | 在线阅读 |
+
+核查记录与字段映射见 `docs/sources/<id>.md`；新增数据源见 `docs/connector-guide.md`。
+
+## 评测
+
+```bash
+# 1) 归并准确率（离线，不需要运行服务）：目标 ≥95%
+uv run python -m obs_eval dedup --pairs packages/eval/dedup_pairs.jsonl --config config/resolve.yaml
+
+# 2) 搜索质量（对运行中的 API；题库 200 道：title 40 / keyword 40 / author 30 / isbn 10 / year 30 / natural 30 / chinese 20）
+uv run python -m obs_eval run --api http://localhost:8000 \
+  --queries packages/eval/queries/seed.jsonl --out /tmp/eval-report.json
+```
+
+报告包含 `top1_hit_rate`、`top5_hit_rate`、`ndcg_at_10`、`mrr`、`p95` 延迟、`partial_rate` 与按类别拆分的指标和失败清单。
+指标目标见 `产品规划.md` 第十章与 `开发计划.md` §九。
+
+## 测试
+
+```bash
+# 单元 + 连接器契约测试（离线，不访问外网）
+uv run pytest tests/unit tests/adapters -q
+
+# 集成测试（需 PostgreSQL；会执行 Alembic 迁移）
+docker exec <postgres容器> psql -U obs -d postgres -c "CREATE DATABASE obs_test"   # 首次
+OBS_TEST_DATABASE_URL=postgresql+psycopg://obs:obs@localhost:5432/obs_test \
+  uv run pytest tests/integration -q
+
+# 质量检查
+uv run ruff check .
+uv run mypy packages apps/api
+cd apps/web && npm run build
+```
+
+## 许可
+
+- 核心代码：Apache-2.0。
+- 图书元数据与连接器：各自来源分别标注许可（见各连接器 `manifest.metadata_license` 与 `docs/sources/*.md`），不因进入本项目而自动改变原有权利状态。
+- 本项目不存储、不代理、不分发电子书文件；不绕过付费、认证或 DRM。
+
+## 明确不做的事情
+
+- 不建设未经授权的集中式电子书文件仓库；
+- 不绕过付费、认证或数字版权管理机制；
+- 不要求用户上传个人电子书以换取公共服务；
+- 不强制依赖商业 LLM API；
+- 不在 MVP 阶段开发完整的在线阅读器；
+- 不在缺少证据的情况下将图书标记为可免费下载。

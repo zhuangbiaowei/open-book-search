@@ -1,0 +1,112 @@
+name: open-book-search
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${OBS_POSTGRES_USER:-obs}
+      POSTGRES_PASSWORD: ${OBS_POSTGRES_PASSWORD:-obs}
+      POSTGRES_DB: ${OBS_POSTGRES_DB:-obs}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "${OBS_POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${OBS_POSTGRES_USER:-obs} -d ${OBS_POSTGRES_DB:-obs}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${OBS_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    environment:
+      OBS_DATABASE_URL: postgresql+psycopg://${OBS_POSTGRES_USER:-obs}:${OBS_POSTGRES_PASSWORD:-obs}@postgres:5432/${OBS_POSTGRES_DB:-obs}
+      OBS_REDIS_URL: redis://redis:6379/0
+      OBS_MODE: ${OBS_MODE:-private}
+      OBS_CONFIG_DIR: /app/config
+      OBS_CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      OBS_API_KEY: ${OBS_API_KEY:-}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      OBS_STANDARDEBOOKS_USER: ${OBS_STANDARDEBOOKS_USER:-}
+      OBS_STANDARDEBOOKS_PASS: ${OBS_STANDARDEBOOKS_PASS:-}
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        obs db upgrade head
+        exec uvicorn obs_api.main:app --host 0.0.0.0 --port 8000 --workers 1
+    ports:
+      - "${OBS_API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    environment:
+      OBS_DATABASE_URL: postgresql+psycopg://${OBS_POSTGRES_USER:-obs}:${OBS_POSTGRES_PASSWORD:-obs}@postgres:5432/${OBS_POSTGRES_DB:-obs}
+      OBS_REDIS_URL: redis://redis:6379/0
+      OBS_MODE: ${OBS_MODE:-private}
+      OBS_CONFIG_DIR: /app/config
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      OBS_STANDARDEBOOKS_USER: ${OBS_STANDARDEBOOKS_USER:-}
+      OBS_STANDARDEBOOKS_PASS: ${OBS_STANDARDEBOOKS_PASS:-}
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        obs db upgrade head
+        exec arq obs_api.worker.WorkerSettings
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    environment:
+      OBS_API_INTERNAL_URL: http://api:8000
+      PORT: "3000"
+    ports:
+      - "${OBS_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,0 +1,22 @@
+# 排序配置（系统架构 §七 / 开发计划 §6.4）
+# 修改后必须跑评测回归：obs_eval 或 `python -m obs_eval --help`
+version: v1
+
+weights:
+  match: 0.55          # 图书相关性（标题/作者/主题）
+  lang: 0.10           # 语言偏好匹配
+  availability: 0.15   # 获取便利性（获取方式 + 验证状态）
+  trust: 0.08          # 数据源可信度
+  year: 0.07           # 出版年份匹配
+  cost: 0.05           # 获取成本惩罚
+
+default_trust: 0.5
+source_trust:
+  gutenberg: 0.95
+  standardebooks: 0.95
+  openlibrary: 0.90
+  doab: 0.90
+  oapen: 0.90
+  internetarchive: 0.85
+  googlebooks: 0.85
+  shuge: 0.80

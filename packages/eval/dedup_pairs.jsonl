@@ -1,0 +1,35 @@
+# 归并评测对：left 为新记录，right 为已存在 Work。same=true 表示同一著作（应 auto_merge）
+{"left": {"title": "Pride and Prejudice", "authors": ["Austen, Jane"], "year": 1813}, "right": {"title": "Pride and Prejudice", "authors": ["Jane Austen"], "year": 1813}, "same": true}
+{"left": {"title": "The Adventures of Huckleberry Finn", "authors": ["Twain, Mark"], "year": 1884}, "right": {"title": "Adventures of Huckleberry Finn", "authors": ["Mark Twain"], "year": 1884}, "same": true}
+{"left": {"title": "Moby-Dick; or, The Whale", "authors": ["Melville, Herman"], "year": 1851}, "right": {"title": "Moby-Dick", "authors": ["Herman Melville"], "year": 1851}, "same": true}
+{"left": {"title": "Frankenstein", "authors": ["Shelley, Mary"], "year": 1818}, "right": {"title": "Frankenstein; or, The Modern Prometheus", "authors": ["Mary Shelley"], "year": 1818}, "same": true}
+{"left": {"title": "The Picture of Dorian Gray", "authors": ["Wilde, Oscar"], "year": 1890}, "right": {"title": "Picture of Dorian Gray", "authors": ["Oscar Wilde"], "year": 1890}, "same": true}
+{"left": {"title": "The Great Gatsby", "authors": ["Fitzgerald, F. Scott"], "year": 1925, "isbn13": "9780743273565"}, "right": {"title": "Great Gatsby", "authors": ["F. Scott Fitzgerald"], "year": 1925, "isbn13": "9780743273565"}, "same": true}
+{"left": {"title": "The Odyssey", "authors": ["Homer"], "year": null}, "right": {"title": "Odyssey", "authors": ["Homer"], "year": null}, "same": true}
+{"left": {"title": "War and Peace", "authors": ["Tolstoy, Leo"], "year": 1869}, "right": {"title": "War and Peace", "authors": ["Leo Tolstoy"], "year": 1869}, "same": true}
+{"left": {"title": "Crime and Punishment", "authors": ["Dostoevsky, Fyodor"], "year": 1866}, "right": {"title": "Crime and Punishment", "authors": ["Fyodor Dostoevsky"], "year": 1866}, "same": true}
+{"left": {"title": "The Republic", "authors": ["Plato"], "year": null}, "right": {"title": "Republic", "authors": ["Plato"], "year": null}, "same": true}
+{"left": {"title": "Meditations", "authors": ["Marcus Aurelius"], "year": 180}, "right": {"title": "Meditations", "authors": ["Aurelius, Marcus"], "year": 180}, "same": true}
+{"left": {"title": "The Art of War", "authors": ["Sun Tzu"], "year": null}, "right": {"title": "Art of War", "authors": ["Sun Tzu"], "year": null}, "same": true}
+{"left": {"title": "The Metamorphosis", "authors": ["Kafka, Franz"], "year": 1915}, "right": {"title": "Metamorphosis", "authors": ["Franz Kafka"], "year": 1915}, "same": true}
+{"left": {"title": "The Time Machine", "authors": ["Wells, H. G."], "year": 1895}, "right": {"title": "The Time Machine", "authors": ["H. G. Wells"], "year": 1895}, "same": true}
+{"left": {"title": "Walden", "authors": ["Thoreau, Henry David"], "year": 1854}, "right": {"title": "Walden; or, Life in the Woods", "authors": ["Henry David Thoreau"], "year": 1854}, "same": true}
+{"left": {"title": "Pride and Prejudice (Penguin Classics)", "authors": ["Jane Austen"], "year": 2002, "isbn13": "9780141439518"}, "right": {"title": "Pride and Prejudice", "authors": ["Jane Austen"], "year": 1813, "isbn13": "9780141439518"}, "same": true}
+{"left": {"title": "Open Access Monograph on Book History", "authors": ["Doe, Jane"], "year": 2020, "doi": "10.1234/obs.2020.001"}, "right": {"title": "A Study of Book History", "authors": ["Jane Doe"], "year": 2020, "doi": "10.1234/obs.2020.001"}, "same": true}
+{"left": {"title": "Pride and Prejudice", "authors": ["Jane Austen"], "year": 1813}, "right": {"title": "Sense and Sensibility", "authors": ["Jane Austen"], "year": 1811}, "same": false}
+{"left": {"title": "The Great Gatsby", "authors": ["F. Scott Fitzgerald"], "year": 1925}, "right": {"title": "Tender Is the Night", "authors": ["F. Scott Fitzgerald"], "year": 1934}, "same": false}
+{"left": {"title": "The Odyssey", "authors": ["Homer"], "year": null}, "right": {"title": "The Iliad", "authors": ["Homer"], "year": null}, "same": false}
+{"left": {"title": "A Tale of Two Cities", "authors": ["Charles Dickens"], "year": 1859}, "right": {"title": "Great Expectations", "authors": ["Charles Dickens"], "year": 1861}, "same": false}
+{"left": {"title": "Jane Eyre", "authors": ["Charlotte Brontë"], "year": 1847}, "right": {"title": "Wuthering Heights", "authors": ["Emily Brontë"], "year": 1847}, "same": false}
+{"left": {"title": "The Time Machine", "authors": ["H. G. Wells"], "year": 1895}, "right": {"title": "The War of the Worlds", "authors": ["H. G. Wells"], "year": 1898}, "same": false}
+{"left": {"title": "War and Peace", "authors": ["Leo Tolstoy"], "year": 1869}, "right": {"title": "Anna Karenina", "authors": ["Leo Tolstoy"], "year": 1878}, "same": false}
+{"left": {"title": "The Republic", "authors": ["Plato"], "year": null}, "right": {"title": "The Prince", "authors": ["Niccolò Machiavelli"], "year": 1532}, "same": false}
+{"left": {"title": "Walden", "authors": ["Henry David Thoreau"], "year": 1854}, "right": {"title": "Leaves of Grass", "authors": ["Walt Whitman"], "year": 1855}, "same": false}
+{"left": {"title": "The Art of War", "authors": ["Sun Tzu"], "year": null}, "right": {"title": "On War", "authors": ["Carl von Clausewitz"], "year": 1832}, "same": false}
+{"left": {"title": "Meditations", "authors": ["Marcus Aurelius"], "year": 180}, "right": {"title": "Meditations on First Philosophy", "authors": ["René Descartes"], "year": 1641}, "same": false}
+{"left": {"title": "The Metamorphosis", "authors": ["Franz Kafka"], "year": 1915}, "right": {"title": "Metamorphoses", "authors": ["Ovid"], "year": 8}, "same": false}
+{"left": {"title": "Frankenstein", "authors": ["Mary Shelley"], "year": 1818}, "right": {"title": "Dracula", "authors": ["Bram Stoker"], "year": 1897}, "same": false}
+{"left": {"title": "The Adventures of Tom Sawyer", "authors": ["Mark Twain"], "year": 1876}, "right": {"title": "The Adventures of Huckleberry Finn", "authors": ["Mark Twain"], "year": 1884}, "same": false}
+{"left": {"title": "The Souls of Black Folk", "authors": ["John Smith"], "year": 1903}, "right": {"title": "The Souls of Black Folk", "authors": ["W. E. B. Du Bois"], "year": 1903}, "same": false}
+{"left": {"title": "The Art of War", "authors": ["Niccolò Machiavelli"], "year": 1521}, "right": {"title": "The Art of War", "authors": ["Sun Tzu"], "year": -500}, "same": false}
+{"left": {"title": "The Great Gatsby", "authors": ["F. Scott Fitzgerald"], "year": 1925, "isbn13": "9780743273565"}, "right": {"title": "The Great Gatsby", "authors": ["F. Scott Fitzgerald"], "year": 1925, "isbn13": "9780141439518"}, "same": true}

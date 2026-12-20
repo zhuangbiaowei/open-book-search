@@ -1,0 +1,43 @@
+{
+  "count": 3,
+  "next": "https://gutendex.com/books/?page=2&search=pride+and+prejudice",
+  "previous": null,
+  "results": [
+    {
+      "id": 1342,
+      "title": "Pride and Prejudice",
+      "authors": [{"name": "Austen, Jane", "birth_year": 1775, "death_year": 1817}],
+      "translators": [],
+      "subjects": ["Courtship -- Fiction", "Domestic fiction", "England -- Fiction"],
+      "bookshelves": ["Best Books Ever Listings"],
+      "languages": ["en"],
+      "copyright": false,
+      "media_type": "Text",
+      "formats": {
+        "text/html": "https://www.gutenberg.org/ebooks/1342.html.images",
+        "application/epub+zip": "https://www.gutenberg.org/ebooks/1342.epub3.images",
+        "application/x-mobipocket-ebook": "https://www.gutenberg.org/ebooks/1342.kf8.images",
+        "text/plain; charset=utf-8": "https://www.gutenberg.org/ebooks/1342.txt.utf-8",
+        "image/jpeg": "https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg"
+      },
+      "download_count": 72012
+    },
+    {
+      "id": 42671,
+      "title": "Pride and Prejudice, a play founded on Jane Austen's novel",
+      "authors": [{"name": "Austen, Jane", "birth_year": 1775, "death_year": 1817}, {"name": "Mackaye, Steele"}],
+      "translators": [],
+      "subjects": ["Austen, Jane, 1775-1817 -- Drama"],
+      "bookshelves": [],
+      "languages": ["en"],
+      "copyright": false,
+      "media_type": "Text",
+      "formats": {
+        "text/html": "https://www.gutenberg.org/ebooks/42671.html.images",
+        "application/epub+zip": "https://www.gutenberg.org/ebooks/42671.epub3.images",
+        "image/jpeg": "https://www.gutenberg.org/cache/epub/42671/pg42671.cover.medium.jpg"
+      },
+      "download_count": 1200
+    }
+  ]
+}

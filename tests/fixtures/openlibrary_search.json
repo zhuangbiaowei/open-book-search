@@ -1,0 +1,35 @@
+{
+  "numFound": 2,
+  "start": 0,
+  "docs": [
+    {
+      "key": "/works/OL66554W",
+      "title": "Pride and Prejudice",
+      "author_name": ["Jane Austen"],
+      "first_publish_year": 1813,
+      "isbn": ["0141439513", "9780141439518", "9780141439512"],
+      "language": ["eng"],
+      "ebook_access": "public",
+      "ia": ["prideandprejudice00aust"],
+      "public_scan_b": true,
+      "cover_i": 1067072,
+      "publisher": ["Penguin Classics"],
+      "subject": ["Courtship", "Fiction", "England", "Social classes"]
+    },
+    {
+      "key": "/works/OL12345W",
+      "title": "Pride and Prejudice: A Novel",
+      "author_name": ["Jane Austen"],
+      "first_publish_year": 1813,
+      "isbn": ["9780141439518"],
+      "language": ["eng"],
+      "ebook_access": "borrowable",
+      "ia": ["prideprejudice0000aust"],
+      "lending_identifier_s": "prideprejudice0000aust",
+      "public_scan_b": false,
+      "cover_i": 999001,
+      "publisher": ["Oxford University Press"],
+      "subject": ["Classic literature"]
+    }
+  ]
+}

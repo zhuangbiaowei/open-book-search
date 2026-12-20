@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/.env.local
+
+# Env & local
+.env
+.env.local
+*.log
+
+# 电子书文件一律不入库（产品原则：不托管电子书文件）
+*.epub
+*.mobi
+*.azw3
+*.pdf

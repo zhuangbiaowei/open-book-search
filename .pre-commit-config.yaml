@@ -1,0 +1,20 @@
+# 本地质量门禁（可选安装：uv tool install pre-commit && pre-commit install）
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+      - id: mypy
+        name: mypy packages apps/api
+        entry: uv run mypy packages apps/api
+        language: system
+        pass_filenames: false
+      - id: secret-scan
+        name: block secrets and ebook files
+        entry: bash -c 'git diff --cached --name-only | grep -Ei "(\.env$|\.epub$|\.mobi$|\.azw3$|\.pdf$|\.pem$)" && echo "禁止提交密钥与电子书文件" && exit 1 || exit 0'
+        language: system
+        pass_filenames: false

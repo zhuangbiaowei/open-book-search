@@ -1,0 +1,281 @@
+from __future__ import annotations
+
+import httpx
+import pytest
+import respx
+from obs_adapters.base import AdapterError, NotSupportedError
+from obs_adapters.config import SourceConfig
+from obs_adapters.doab import DOABAdapter
+from obs_adapters.googlebooks import GoogleBooksAdapter
+from obs_adapters.gutenberg import GutenbergAdapter
+from obs_adapters.internetarchive import InternetArchiveAdapter
+from obs_adapters.oapen import OapenAdapter
+from obs_adapters.openlibrary import OpenLibraryAdapter
+from obs_adapters.shuge import ShugeAdapter
+from obs_adapters.standardebooks import StandardEbooksAdapter
+from obs_core.models import AccessType, AdapterQuery, Format
+
+from tests.helpers import fixture_json, fixture_text
+
+
+def _adapter(cls, **kwargs):
+    return cls(SourceConfig(source_id=cls.manifest.id, **kwargs))
+
+
+@pytest.mark.asyncio
+async def test_gutenberg_search_maps_formats_and_access_points():
+    payload = fixture_json("gutendex_search.json")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://gutendex.com/books/").mock(return_value=httpx.Response(200, json=payload))
+        adapter = _adapter(GutenbergAdapter)
+        result = await adapter.search(AdapterQuery(text="pride and prejudice", page_size=5))
+        await adapter.aclose()
+
+    assert result.total == 3
+    assert len(result.records) == 2
+    first = result.records[0]
+    assert first.source_record_id == "1342"
+    assert first.title == "Pride and Prejudice"
+    assert first.authors == ["Austen, Jane"]
+    assert first.language == "en"
+    assert set(first.formats) == {Format.HTML, Format.EPUB, Format.MOBI, Format.TXT}
+    assert first.cover_url and "pg1342.cover" in first.cover_url
+    assert first.popularity == 72012
+    assert all(ap.access_type is AccessType.FREE_DOWNLOAD for ap in first.access_points)
+    assert all(ap.url.startswith("https://www.gutenberg.org/") for ap in first.access_points)
+
+
+@pytest.mark.asyncio
+async def test_gutenberg_sync_metadata_pagination():
+    payload = fixture_json("gutendex_search.json")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://gutendex.com/books/").mock(return_value=httpx.Response(200, json=payload))
+        adapter = _adapter(GutenbergAdapter)
+        batch = await adapter.sync_metadata(None)
+        await adapter.aclose()
+
+    assert len(batch.records) == 2
+    assert batch.next_cursor == "2"
+    assert batch.done is False
+
+
+@pytest.mark.asyncio
+async def test_gutenberg_isbn_query_short_circuits():
+    adapter = _adapter(GutenbergAdapter)
+    result = await adapter.search(AdapterQuery(isbn13="9780141439518"))
+    await adapter.aclose()
+    assert result.records == []
+
+
+@pytest.mark.asyncio
+async def test_gutenberg_get_book_and_access_points():
+    payload = fixture_json("gutendex_search.json")["results"][0]
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://gutendex.com/books/1342/").mock(return_value=httpx.Response(200, json=payload))
+        adapter = _adapter(GutenbergAdapter)
+        book = await adapter.get_book("1342")
+        editions = await adapter.get_editions("1342")
+        points = await adapter.get_access_points("1342")
+        await adapter.aclose()
+    assert book.title == "Pride and Prejudice"
+    assert len(editions) == 1
+    assert len(points) == len(book.access_points)
+
+
+@pytest.mark.asyncio
+async def test_openlibrary_maps_ebook_access_to_access_types():
+    payload = fixture_json("openlibrary_search.json")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://openlibrary.org/search.json").mock(return_value=httpx.Response(200, json=payload))
+        adapter = _adapter(OpenLibraryAdapter)
+        result = await adapter.search(AdapterQuery(text="pride and prejudice"))
+        await adapter.aclose()
+
+    assert result.total == 2
+    first, second = result.records
+    assert first.isbn13 == "9780141439518"
+    assert first.language == "en"
+    assert first.published_year == 1813
+    assert first.cover_url and "covers.openlibrary.org" in first.cover_url
+    assert first.access_points[0].access_type is AccessType.FREE_ONLINE_READ
+    assert "archive.org/details/prideandprejudice00aust" in first.access_points[0].url
+    assert second.access_points[0].access_type is AccessType.LIBRARY_BORROW
+    assert second.access_points[0].requires_auth is True
+
+
+@pytest.mark.asyncio
+async def test_openlibrary_isbn_search_uses_isbn_param():
+    payload = fixture_json("openlibrary_search.json")
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://openlibrary.org/search.json").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        adapter = _adapter(OpenLibraryAdapter)
+        result = await adapter.search(AdapterQuery(isbn13="9780141439518"))
+        await adapter.aclose()
+
+    assert result.records
+    assert "isbn=9780141439518" in str(route.calls[0].request.url)
+
+
+@pytest.mark.asyncio
+async def test_internetarchive_maps_collections_to_access_types():
+    payload = fixture_json("internetarchive_search.json")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(url__startswith="https://archive.org/advancedsearch.php").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        adapter = _adapter(InternetArchiveAdapter)
+        result = await adapter.search(AdapterQuery(text="pride and prejudice"))
+        await adapter.aclose()
+
+    assert result.total == 3
+    lending, open_item, unknown = result.records
+    assert lending.source_record_id == "prideandprejudice00aust"
+    assert lending.access_points[0].access_type is AccessType.LIBRARY_BORROW
+    assert lending.isbn13 == "9780141439518"
+    assert lending.formats[:2] == [Format.PDF, Format.EPUB]
+    assert lending.subjects
+    assert open_item.access_points[0].access_type is AccessType.FREE_DOWNLOAD
+    assert unknown.access_points[0].access_type is AccessType.UNKNOWN_ENTITLEMENT
+
+
+@pytest.mark.asyncio
+async def test_googlebooks_maps_viewability_sale_and_metadata_only():
+    payload = fixture_json("googlebooks_search.json")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://www.googleapis.com/books/v1/volumes").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        adapter = _adapter(GoogleBooksAdapter)
+        result = await adapter.search(AdapterQuery(text="pride and prejudice"))
+        await adapter.aclose()
+
+    assert result.total == 3
+    full_view, sale_only = result.records
+    assert full_view.isbn13 == "9780141439518"
+    assert full_view.isbn10 == "0141439513"
+    assert full_view.published_year == 2003
+    types_first = {ap.access_type for ap in full_view.access_points}
+    assert AccessType.FREE_ONLINE_READ in types_first
+    types_second = {ap.access_type for ap in sale_only.access_points}
+    assert AccessType.PURCHASE in types_second
+    assert AccessType.METADATA_ONLY in types_second
+    purchase = next(ap for ap in sale_only.access_points if ap.access_type is AccessType.PURCHASE)
+    assert purchase.price == 9.99 and purchase.currency == "USD"
+    assert full_view.cover_url and full_view.cover_url.startswith("https://")
+
+
+@pytest.mark.asyncio
+async def test_doab_oai_sync_maps_metadata_and_access_points():
+    xml = fixture_text("doab_oai.xml")
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://directory.doabooks.org/oai/request").mock(
+            return_value=httpx.Response(200, text=xml)
+        )
+        adapter = _adapter(DOABAdapter)
+        batch = await adapter.sync_metadata(None)
+        await adapter.aclose()
+
+    assert len(batch.records) == 1
+    assert batch.next_cursor == "token-2"
+    assert batch.done is False
+    record = batch.records[0]
+    assert record.source_record_id.endswith("100001")
+    assert record.title == "Open Knowledge and the Future of Scholarly Books"
+    assert record.authors == ["Rivera, Maria"]
+    assert record.language == "en"
+    assert record.published_year == 2023
+    assert record.isbn13 == "9781234567897"
+    assert record.doi == "10.1234/doab.2023.001"
+    assert record.metadata_license == "CC BY 4.0"
+    assert record.access_points[0].access_type is AccessType.FREE_DOWNLOAD
+    assert any(ap.format is Format.PDF for ap in record.access_points)
+    assert "verb=ListRecords" in str(route.calls[0].request.url)
+    assert "metadataPrefix=oai_dc" in str(route.calls[0].request.url)
+
+
+@pytest.mark.asyncio
+async def test_doab_does_not_support_live_search():
+    adapter = _adapter(DOABAdapter)
+    with pytest.raises(NotSupportedError):
+        await adapter.search(AdapterQuery(text="open access"))
+    await adapter.aclose()
+
+
+@pytest.mark.asyncio
+async def test_oapen_resumption_token_is_forwarded():
+    xml = fixture_text("doab_oai.xml")
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://library.oapen.org/oai/request").mock(
+            return_value=httpx.Response(200, text=xml)
+        )
+        adapter = _adapter(OapenAdapter)
+        await adapter.sync_metadata("token-2")
+        await adapter.aclose()
+    assert "resumptionToken=token-2" in str(route.calls[0].request.url)
+
+
+@pytest.mark.asyncio
+async def test_standardebooks_atom_feed_sync():
+    xml = fixture_text("standardebooks_atom.xml")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://standardebooks.org/feeds/opds/all").mock(
+            return_value=httpx.Response(200, text=xml)
+        )
+        adapter = _adapter(StandardEbooksAdapter)
+        batch = await adapter.sync_metadata(None)
+        await adapter.aclose()
+
+    assert len(batch.records) == 2
+    assert batch.next_cursor == "https://standardebooks.org/feeds/opds/all?page=2"
+    first = batch.records[0]
+    assert first.source_record_id == "jane-austen/pride-and-prejudice"
+    assert first.authors == ["Jane Austen"]
+    assert first.language == "en"
+    assert first.published_year == 2017
+    assert set(first.formats) == {Format.EPUB, Format.MOBI}
+    assert all(ap.access_type is AccessType.FREE_DOWNLOAD for ap in first.access_points)
+    assert "cover.jpg" in (first.cover_url or "")
+
+
+@pytest.mark.asyncio
+async def test_standardebooks_reports_auth_requirement():
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://standardebooks.org/feeds/opds/all").mock(
+            return_value=httpx.Response(401, text="auth required")
+        )
+        adapter = _adapter(StandardEbooksAdapter)
+        with pytest.raises(AdapterError) as excinfo:
+            await adapter.sync_metadata(None)
+        await adapter.aclose()
+    assert excinfo.value.status_code == 401
+    assert "credentials" in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_shuge_search_enriches_top_results():
+    search = fixture_json("shuge_search.json")
+    detail = fixture_json("shuge_portfolio_129066.json")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://www.shuge.org/wp-json/wp/v2/search").mock(
+            return_value=httpx.Response(200, json=search)
+        )
+        mock.get("https://www.shuge.org/wp-json/wp/v2/portfolio/129066").mock(
+            return_value=httpx.Response(200, json=detail)
+        )
+        mock.get("https://www.shuge.org/wp-json/wp/v2/portfolio/120001").mock(
+            return_value=httpx.Response(404, text="not found")
+        )
+        adapter = _adapter(ShugeAdapter)
+        result = await adapter.search(AdapterQuery(text="史记"))
+        await adapter.aclose()
+
+    assert len(result.records) == 2
+    first, second = result.records
+    assert first.title == "史记菁华录"
+    assert first.published_year == 2024
+    assert first.description and "姚祖恩" in first.description
+    assert first.access_points[0].access_type is AccessType.FREE_ONLINE_READ
+    assert second.title == "史记三家注"
+    assert second.description is None

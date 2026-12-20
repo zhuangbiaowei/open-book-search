@@ -1,0 +1,13 @@
+# 归并规则配置（系统架构 §5.3 / 开发计划 §五）
+merge_threshold: 0.86    # 加权相似度 ≥ 此值：自动合并为同一 Work
+review_threshold: 0.70   # ≥ 此值且 < merge_threshold：进入人工/抽样复核队列，不自动合并
+
+weights:
+  title: 0.45
+  author: 0.30
+  year: 0.15
+  publisher: 0.10
+
+# 硬性信号阈值（低于则即便总分够也不自动合并）
+min_title_signal: 0.60
+min_author_signal: 0.50

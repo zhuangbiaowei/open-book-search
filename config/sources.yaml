@@ -1,0 +1,50 @@
+# OpenBookSearch 数据源配置（开发计划 M0 交付物）
+# 每个数据源可独立启停；凭据只通过环境变量注入（*_env 字段），禁止写入本文件。
+sources:
+  gutenberg:
+    enabled: true
+    timeout_ms: 3000
+    rate_limit_rpm: 60
+
+  openlibrary:
+    enabled: true
+    timeout_ms: 4000
+    rate_limit_rpm: 60
+
+  internetarchive:
+    enabled: true
+    timeout_ms: 5000
+    rate_limit_rpm: 30
+
+  googlebooks:
+    enabled: true
+    timeout_ms: 4000
+    rate_limit_rpm: 60
+    api_key_env: GOOGLE_BOOKS_API_KEY
+
+  doab:
+    enabled: true
+    timeout_ms: 15000
+    rate_limit_rpm: 20
+
+  oapen:
+    enabled: true
+    timeout_ms: 15000
+    rate_limit_rpm: 20
+
+  standardebooks:
+    enabled: true
+    timeout_ms: 15000
+    rate_limit_rpm: 30
+    username_env: OBS_STANDARDEBOOKS_USER
+    password_env: OBS_STANDARDEBOOKS_PASS
+    options:
+      opds_url: https://standardebooks.org/feeds/opds/all
+
+  shuge:
+    enabled: true
+    timeout_ms: 5000
+    rate_limit_rpm: 20
+    options:
+      # 列表搜索后补全详情的条数上限（控制对源站的请求数）
+      detail_limit: 6

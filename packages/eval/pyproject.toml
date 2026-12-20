@@ -1,0 +1,17 @@
+[project]
+name = "obs-eval"
+version = "0.1.0"
+description = "OBS 评测：题库加载、指标计算、回归报告"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "obs-core",
+    "httpx>=0.27",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["obs_eval"]

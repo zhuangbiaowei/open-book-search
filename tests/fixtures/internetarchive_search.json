@@ -1,0 +1,46 @@
+{
+  "responseHeader": {"status": 0, "QTime": 12},
+  "response": {
+    "numFound": 3,
+    "start": 0,
+    "docs": [
+      {
+        "identifier": "prideandprejudice00aust",
+        "title": "Pride and prejudice",
+        "creator": ["Austen, Jane, 1775-1817"],
+        "year": "1894",
+        "language": "eng",
+        "publisher": "George Allen",
+        "isbn": ["9780141439518"],
+        "subject": ["Courtship -- Fiction", "England -- Social life and customs -- Fiction"],
+        "collection": ["americana", "inlibrary", "printdisabled", "lending"],
+        "format": ["Text PDF", "EPUB", "DjVu"],
+        "downloads": 4200,
+        "description": "A classic novel of manners."
+      },
+      {
+        "identifier": "pride-and-prejudice-illustrated",
+        "title": "Pride and Prejudice (Illustrated)",
+        "creator": "Jane Austen",
+        "year": "2020",
+        "language": "eng",
+        "publisher": "Open Classics",
+        "subject": ["Fiction"],
+        "collection": ["opensource", "texts"],
+        "format": ["EPUB", "Text PDF"],
+        "downloads": 150,
+        "description": ["An open source illustrated edition."]
+      },
+      {
+        "identifier": "some-third-edition",
+        "title": "Pride and Prejudice",
+        "creator": "Austen, Jane",
+        "year": "1900",
+        "language": "eng",
+        "collection": ["some-unknown-collection"],
+        "format": ["Text PDF"],
+        "downloads": 5
+      }
+    ]
+  }
+}

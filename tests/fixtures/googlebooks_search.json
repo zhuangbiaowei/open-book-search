@@ -1,0 +1,54 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 3,
+  "items": [
+    {
+      "id": "kJ7aDwAAQBAJ",
+      "volumeInfo": {
+        "title": "Pride and Prejudice",
+        "authors": ["Jane Austen"],
+        "publisher": "Penguin UK",
+        "publishedDate": "2003-06-26",
+        "description": "The classic novel of manners.",
+        "industryIdentifiers": [
+          {"type": "ISBN_13", "identifier": "9780141439518"},
+          {"type": "ISBN_10", "identifier": "0141439513"}
+        ],
+        "pageCount": 480,
+        "categories": ["Fiction / Classics"],
+        "language": "en",
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=kJ7aDwAAQBAJ&printsec=frontcover",
+          "thumbnail": "http://books.google.com/books/content?id=kJ7aDwAAQBAJ&printsec=frontcover"
+        },
+        "canonicalVolumeLink": "https://books.google.com/books/about/Pride_and_Prejudice.html?hl=&id=kJ7aDwAAQBAJ"
+      },
+      "accessInfo": {
+        "viewability": "ALL_PAGES",
+        "embeddable": true,
+        "publicDomain": true,
+        "epub": {"isAvailable": true, "downloadLink": "https://books.google.com/download/epub"},
+        "pdf": {"isAvailable": true}
+      },
+      "saleInfo": {"saleability": "NOT_FOR_SALE"}
+    },
+    {
+      "id": "zzz111",
+      "volumeInfo": {
+        "title": "Pride and Prejudice: A Study Guide",
+        "authors": ["Some Author"],
+        "publisher": "Study Press",
+        "publishedDate": "2015-01-01",
+        "industryIdentifiers": [{"type": "ISBN_13", "identifier": "9781111111111"}],
+        "language": "en",
+        "categories": ["Study Aids"]
+      },
+      "accessInfo": {"viewability": "NO_PAGES"},
+      "saleInfo": {
+        "saleability": "FOR_SALE",
+        "listPrice": {"amount": 9.99, "currencyCode": "USD"},
+        "buyLink": "https://play.google.com/store/books/details?id=zzz111"
+      }
+    }
+  ]
+}

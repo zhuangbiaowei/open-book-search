@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/">
+  <id>https://standardebooks.org/feeds/opds/all</id>
+  <title>Standard Ebooks</title>
+  <updated>2025-01-01T00:00:00Z</updated>
+  <link rel="self" href="https://standardebooks.org/feeds/opds/all" type="application/atom+xml"/>
+  <link rel="next" href="https://standardebooks.org/feeds/opds/all?page=2" type="application/atom+xml"/>
+  <entry>
+    <title>Pride and Prejudice</title>
+    <id>https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice</id>
+    <author>
+      <name>Jane Austen</name>
+    </author>
+    <summary>A sparkling comedy of manners.</summary>
+    <language>en-US</language>
+    <dc:language>en-GB</dc:language>
+    <dc:subject>Fiction</dc:subject>
+    <dc:issued>2017-03-01</dc:issued>
+    <link rel="http://opds-spec.org/acquisition" href="https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.epub" type="application/epub+zip"/>
+    <link rel="http://opds-spec.org/acquisition" href="https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.kepub.epub" type="application/kepub+zip"/>
+    <link rel="http://opds-spec.org/acquisition" href="https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/jane-austen_pride-and-prejudice.azw3" type="application/x-mobipocket-ebook"/>
+    <link rel="http://opds-spec.org/image" href="https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice/downloads/cover.jpg" type="image/jpeg"/>
+  </entry>
+  <entry>
+    <title>Moby-Dick</title>
+    <id>https://standardebooks.org/ebooks/herman-melville/moby-dick</id>
+    <author>
+      <name>Herman Melville</name>
+    </author>
+    <summary>The whale.</summary>
+    <dc:language>en-GB</dc:language>
+    <dc:issued>2018-01-01</dc:issued>
+    <link rel="http://opds-spec.org/acquisition" href="https://standardebooks.org/ebooks/herman-melville/moby-dick/downloads/herman-melville_moby-dick.epub" type="application/epub+zip"/>
+  </entry>
+</feed>
