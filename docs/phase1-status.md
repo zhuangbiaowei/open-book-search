@@ -78,7 +78,7 @@ curl -s -m 30 'http://localhost:8000/api/v1/search?q=pride+and+prejudice' | jq '
 | 归并准确率评测（目标 ≥95%） | `python -m obs_eval dedup` → 本机结果 `accuracy = 1.0`（34 对） |
 | 可用性探测定时任务 | `obs_api/worker.py`（`probe_access_points_task` cron 每小时 15 分） |
 | 缓存与索引预热能力 | 查询缓存（Redis / 内存回退，TTL 60s）、`obs index rebuild` |
-| 单命令部署 | `cp .env.example .env && docker compose -f deploy/docker-compose.yml up -d --build` |
+| 单命令部署 | `cp .env.example .env && docker compose -f deploy/docker-compose.yml up -d --build`；`docker compose config -q` 校验通过；本机已分别以本地进程方式验证 API（18000）+ Web（13000）端到端可用（页面 200、搜索/详情/数据源/反馈代理均通过）。**完整镜像构建（Dockerfile.api / Dockerfile.web）需在可稳定访问 PyPI/npm 的环境复验一次** |
 | 连接器开发指南 + 半天接入验收 | `docs/connector-guide.md`（模板 + 规则 + 契约测试）；外部开发者计时试验待社区进行 |
 | 性能目标（p95 ≤2s） | 实测（本机 + 真实数据源部分可达）：端到端 1.61—1.81s（联邦预算 1.5s + 同步入库 0.14—0.30s + 索引/排序 <0.05s）；已优化：每源实时结果上限 8 条（`OBS_LIVE_RECORDS_PER_SOURCE`）、新鲜缓存跳过重复写入。**在稳定网络下用 200 题全量复验 p95 待做** |
 | **Top-5 命中率 ≥85%（真实网络）** | 🟡 **部分验证**：`title` 类别前 8 题（真实数据源）Top-1 = Top-5 = 1.0，评测链路已端到端跑通（`--out` 报告已生成）。200 题全量因本机网络对部分数据源间歇超时未能完成，需在稳定网络执行 `python -m obs_eval run` 后归档报告 |
