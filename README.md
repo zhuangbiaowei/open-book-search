@@ -17,6 +17,7 @@
 | [docs/sources/](docs/sources/) | 8 个数据源的许可/条款/字段/访问类型核查记录 |
 | [docs/adr/](docs/adr/) | 架构决策记录（ADR-0001 ~ 0006） |
 | [docs/phase1-status.md](docs/phase1-status.md) | Phase 1（MVP）完成情况与验收证据 |
+| [后续开发计划.md](后续开发计划.md) | Phase 1 收尾清单、Phase 2 详细计划（M6—M9 + 中文匹配提前）与 Phase 3 预览 |
 
 ## 快速开始（Docker Compose）
 
