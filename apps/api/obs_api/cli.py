@@ -75,6 +75,10 @@ def build_parser() -> argparse.ArgumentParser:
     sources = sub.add_parser("sources", help="数据源信息")
     sources.add_argument("action", choices=["list", "state"])
 
+    works = sub.add_parser("works", help="著作维护")
+    works.add_argument("action", choices=["dedupe"], help="dedupe: 合并重复的同一著作")
+    works.add_argument("--dry-run", action="store_true", help="只输出将要合并的分组，不修改数据")
+
     return parser
 
 
@@ -124,6 +128,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return await container.rebuild_index()
             assert container.index is not None
             return {"indexed_works": await container.index.count()}
+
+        _print(asyncio.run(_with_container(run)))
+        return 0
+
+    if args.command == "works" and args.action == "dedupe":
+        from obs_api.dedupe import merge_duplicate_works
+
+        async def run(container: Container) -> Any:
+            return await merge_duplicate_works(
+                container.session_factory, container.index, dry_run=args.dry_run
+            )
 
         _print(asyncio.run(_with_container(run)))
         return 0

@@ -30,8 +30,8 @@
 
 | 交付物 | 证据 |
 | --- | --- |
-| Normalizer（书名/作者/ISBN/DOI/语言/年份/格式/CJK bigram） | `packages/core/obs_core/normalize.py` + `tests/unit/test_normalize.py`（8 例） |
-| Entity Resolver（强标识符优先 + 加权相似度 + 复核带 + 审计决策） | `packages/core/obs_core/resolver.py`、`config/resolve.yaml`、`tests/unit/test_resolver.py`（9 例）、`packages/eval/dedup_pairs.jsonl`（34 对标注，准确率 1.0） |
+| Normalizer（书名/作者/ISBN/DOI/语言/年份/格式/CJK bigram/**中文简繁归一**） | `packages/core/obs_core/normalize.py`、`obs_core/zh.py` + `tests/unit/test_normalize.py`（9 例） |
+| Entity Resolver（强标识符优先 + 加权相似度 + 标题/作者精确一致规则 + 复核带 + 审计决策） | `packages/core/obs_core/resolver.py`、`config/resolve.yaml`、`tests/unit/test_resolver.py`（10 例）、`packages/eval/dedup_pairs.jsonl`（34 对标注，准确率 1.0）；历史重复用 `obs works dedupe` 修复（`apps/api/obs_api/dedupe.py`） |
 | Query Planner（标识符抽取、语言提示、源路由） | `packages/core/obs_core/planner.py` + `tests/unit/test_planner.py`（7 例） |
 | Ranking Engine v1（相关性 + 获取便利性 + 相关性门控，配置驱动） | `packages/core/obs_core/rank.py`、`config/ranking.yaml` + `tests/unit/test_rank.py`（13 例） |
 | PostgreSQL 搜索索引（FTS + trigram，端口抽象） | `packages/index/obs_index/pg_index.py`、`tests/integration::test_index_rebuild_restores_index_from_database` |
@@ -99,9 +99,9 @@ curl -s -m 30 'http://localhost:8000/api/v1/search?q=pride+and+prejudice' | jq '
 # 后端质量门禁
 uv run ruff check .
 uv run mypy packages apps/api
-uv run pytest tests/unit tests/adapters -q          # 66 例
+uv run pytest tests/unit tests/adapters -q          # 69 例
 OBS_TEST_DATABASE_URL=postgresql+psycopg://obs:obs@localhost:5432/obs_test \
-  uv run pytest tests/integration -q                 # 21 例
+  uv run pytest tests/integration -q                 # 23 例
 
 # 前端
 cd apps/web && npm run build

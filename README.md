@@ -82,6 +82,7 @@ uv run arq obs_api.worker.WorkerSettings
 | `uv run obs sync [--source doab] [--max-batches 5]` | 批量同步元数据（游标持久化、断点续跑） |
 | `uv run obs probe --limit 200` | 探测获取入口可用性，更新状态与重新索引 |
 | `uv run obs index rebuild` | 由数据库重建搜索索引（并清理孤儿文档） |
+| `uv run obs works dedupe [--dry-run]` | 合并历史遗留的重复著作（写入重定向、重建索引） |
 | `uv run obs sources list` | 查看数据源清单与健康状态 |
 | `uv run pytest tests/unit tests/adapters -q` | 单元测试 + 连接器契约测试（离线） |
 | `OBS_TEST_DATABASE_URL=... uv run pytest tests/integration -q` | 集成测试（需 PostgreSQL） |

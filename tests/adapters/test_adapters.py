@@ -120,7 +120,10 @@ async def test_openlibrary_isbn_search_uses_isbn_param():
 
 def test_internetarchive_free_text_query_is_scoped_to_title_and_creator():
     single = InternetArchiveAdapter._build_query(AdapterQuery(text="国史大纲"))
-    assert single == "(title:(国史大纲) OR creator:(国史大纲)) AND mediatype:texts"
+    assert single == (
+        "(title:(国史大纲) OR title:(國史大綱) OR creator:(国史大纲) OR creator:(國史大綱))"
+        " AND mediatype:texts"
+    )
 
     multi = InternetArchiveAdapter._build_query(AdapterQuery(text="pride and prejudice"))
     assert multi.count("title:") == 3
@@ -151,6 +154,41 @@ async def test_internetarchive_maps_collections_to_access_types():
     assert lending.subjects
     assert open_item.access_points[0].access_type is AccessType.FREE_DOWNLOAD
     assert unknown.access_points[0].access_type is AccessType.UNKNOWN_ENTITLEMENT
+
+
+@pytest.mark.asyncio
+async def test_openlibrary_queries_both_simplified_and_traditional_variants():
+    payload = {
+        "numFound": 1,
+        "docs": [
+            {
+                "key": "/works/OL_GSDG_W",
+                "title": "國史大綱",
+                "author_name": ["錢穆"],
+                "first_publish_year": 1940,
+                "isbn": [],
+                "language": ["chi"],
+                "ebook_access": "no_ebook",
+                "subject": ["中国历史"],
+            }
+        ],
+    }
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://openlibrary.org/search.json").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        adapter = _adapter(OpenLibraryAdapter)
+        result = await adapter.search(AdapterQuery(title="国史大纲"))
+        await adapter.aclose()
+
+    assert len(result.records) == 1
+    record = result.records[0]
+    assert record.title == "國史大綱"
+    assert record.authors == ["錢穆"]
+    assert record.language == "zh"
+    assert record.access_points[0].access_type is AccessType.METADATA_ONLY
+    sent = route.calls[0].request.url.params["q"]
+    assert sent == 'title:("国史大纲" OR "國史大綱")'
 
 
 @pytest.mark.asyncio

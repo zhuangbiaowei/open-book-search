@@ -25,6 +25,13 @@
 - 部署：Docker Compose 一键启动（postgres / redis / api / worker / web），自动迁移。
 - 评测：200 道题库生成器、搜索指标（Top-1/Top-5 命中率、NDCG@10、MRR、延迟、partial 率、分类指标）、归并准确率评测（34 对，准确率 1.0）。
 
+### 中文简繁支持与归并修正
+
+- **简繁归一**：归一化层（书名/作者/主题/索引 token）统一转为简体再比较（基于纯 Python 依赖 `zhconv`），使「国史大纲」可匹配「國史大綱」；原始标题仍按数据源原文展示。
+- **连接器简繁变体查询**：Open Library（`title:("国史大纲" OR "國史大綱")` / `author:(...)` / 自由文本 `A OR B`）与 Internet Archive（标题/作者字段的简繁 OR 组）同时检索原文、简体与繁体写法。
+- **标题+作者精确一致的归并规则**：标题与第一作者归一后均精确一致（≥0.95 / ≥0.90）时不再被年份/出版社差异拉低分数（分数下限提升至 0.90，仍受 `merge_threshold` 约束），避免同一著作的不同年份版本被拆成多条结果。
+- **重复 Works 修复命令**：`obs works dedupe [--dry-run]` 合并历史上已存在的重复著作（迁移 Edition、合并字段、写入 `work_merge` 重定向与 `edit_log`、重建索引）。
+
 ### 相关性修复
 
 - **相关性门控**：文本查询必须命中标题或作者之一（`config/ranking.yaml`：`min_title_match=0.45`、`min_author_match=0.50`），标识符查询必须精确命中；零相关的实时结果既不展示也不写入本地索引，纯结构化查询（出版社/年份等）不做该门控。
@@ -33,7 +40,7 @@
 ### 工程
 
 - uv 工作区（5 个成员包），ruff / mypy / pre-commit / GitHub Actions。
-- 测试：66 个单元 + 连接器契约测试（离线回放），21 个 PostgreSQL 集成测试。
+- 测试：69 个单元 + 连接器契约测试（离线回放），23 个 PostgreSQL 集成测试。
 - 文档：`docs/adr/`（6 篇 ADR）、`docs/sources/`（8 份数据源核查记录）、`docs/connector-guide.md`、`docs/phase1-status.md`。
 
 ### 已知限制

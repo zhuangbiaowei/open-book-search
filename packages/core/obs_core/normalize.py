@@ -9,6 +9,7 @@ import re
 import unicodedata
 
 from obs_core.models import AdapterRecord, Format
+from obs_core.zh import to_simplified
 
 _CJK_RE = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]"
@@ -64,10 +65,11 @@ _LANG_MAP = {
 
 
 def normalize_text(value: str | None) -> str:
-    """NFKC + casefold + 去标点 + 压缩空白。保留 CJK/西里尔/希腊字母。"""
+    """简繁归一（转简体）+ NFKC + casefold + 去标点 + 压缩空白。保留 CJK/西里尔/希腊字母。"""
     if not value:
         return ""
-    text = unicodedata.normalize("NFKC", value).casefold()
+    text = to_simplified(value)
+    text = unicodedata.normalize("NFKC", text).casefold()
     # 去掉拉丁附加符号（é → e），保留 CJK（unicodedata 组合标记仅作用于拉丁等）
     decomposed = unicodedata.normalize("NFD", text)
     stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")

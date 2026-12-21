@@ -327,6 +327,100 @@ async def test_query_without_matching_live_or_index_results_returns_empty(contai
 
 
 @pytest.mark.asyncio
+async def test_traditional_title_matches_simplified_query(container, client):
+    disable_live_network(container)
+    record = AdapterRecord(
+        source_id="openlibrary",
+        source_record_id="OL_GSDG_W",
+        title="國史大綱",
+        authors=["錢穆"],
+        language="chi",
+        published_year=1940,
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.METADATA_ONLY,
+                url="https://openlibrary.org/works/OL_GSDG_W",
+            )
+        ],
+        metadata_license="cc0",
+        source_url="https://openlibrary.org/works/OL_GSDG_W",
+    )
+    results = await container.ingest.ingest_records([record])
+    assert results[0].work_id
+
+    response = await client.get("/api/v1/search", params={"q": "国史大纲"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["results"]) == 1
+    item = payload["results"][0]
+    assert item["title"] == "國史大綱"
+    assert item["authors"] == ["钱穆"]
+    assert item["languages"] == ["zh"]
+    assert item["access_summary"] == {"metadata_only": 1}
+
+
+@pytest.mark.asyncio
+async def test_dedupe_merges_duplicate_works_and_redirects(container, client):
+    from obs_api.dedupe import merge_duplicate_works
+    from obs_api.models import Edition, Work, WorkMerge
+    from sqlalchemy import select
+
+    async with container.session_factory() as session:
+        w1 = Work(
+            id=new_ulid(),
+            title="國史大綱",
+            sort_title="国史大纲",
+            title_norm="国史大纲",
+            authors=["钱穆"],
+            languages=["zh"],
+            subjects=[],
+            identifiers=[],
+            first_published_year=1956,
+        )
+        w2 = Work(
+            id=new_ulid(),
+            title="國史大綱",
+            sort_title="国史大纲",
+            title_norm="国史大纲",
+            authors=["钱穆"],
+            languages=["zh"],
+            subjects=["中国历史"],
+            identifiers=[],
+            first_published_year=1964,
+        )
+        session.add_all([w1, w2])
+        await session.flush()
+        e1 = Edition(id=new_ulid(), work_id=w1.id, title="國史大綱", language="zh", fingerprint="国史大纲|钱穆")
+        e2 = Edition(id=new_ulid(), work_id=w2.id, title="國史大綱", language="zh", fingerprint="国史大纲|钱穆")
+        session.add_all([e1, e2])
+        await session.commit()
+        w1_id, w2_id, e1_id, e2_id = w1.id, w2.id, e1.id, e2.id
+
+    dry = await merge_duplicate_works(container.session_factory, container.index, dry_run=True)
+    assert dry["groups"] == 1 and dry["merged_works"] == 0
+
+    result = await merge_duplicate_works(container.session_factory, container.index)
+    assert result["groups"] == 1
+    assert result["merged_works"] == 1
+    assert result["details"][0]["primary_work_id"] == w1_id
+
+    async with container.session_factory() as session:
+        works = (await session.execute(select(Work))).scalars().all()
+        assert [work.id for work in works] == [w1_id]
+        editions = (await session.execute(select(Edition))).scalars().all()
+        assert {edition.id for edition in editions} == {e1_id, e2_id}
+        assert all(edition.work_id == w1_id for edition in editions)
+        merged = await session.get(WorkMerge, w2_id)
+        assert merged is not None and merged.target_work_id == w1_id
+    assert await container.index.count() == 1
+
+    redirect = await client.get(f"/api/v1/works/{w2_id}")
+    assert redirect.status_code == 200
+    assert redirect.json()["work_id"] == w1_id
+    assert redirect.json()["redirected_from"] == w2_id
+
+
+@pytest.mark.asyncio
 async def test_access_type_and_format_filters(container, client):
     disable_live_network(container)
     await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])

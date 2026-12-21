@@ -13,6 +13,7 @@ from obs_core.normalize import (
     title_similarity,
     tokenize,
 )
+from obs_core.zh import chinese_variants, to_simplified, to_traditional
 
 
 def test_isbn13_and_isbn10_conversion() -> None:
@@ -79,3 +80,14 @@ def test_fingerprint() -> None:
     assert fingerprint("The Great Gatsby", ["Fitzgerald, F. Scott"]) == fingerprint(
         "Great Gatsby", ["F. Scott Fitzgerald"]
     )
+
+
+def test_simplified_traditional_normalization_and_variants() -> None:
+    assert to_simplified("國史大綱") == "国史大纲"
+    assert to_traditional("国史大纲") == "國史大綱"
+    assert chinese_variants("国史大纲") == ["国史大纲", "國史大綱"]
+    assert chinese_variants("Pride and Prejudice") == ["Pride and Prejudice"]
+    assert chinese_variants(None) == []
+    assert normalize_title("國史大綱") == normalize_title("国史大纲") == "国史大纲"
+    assert normalize_author("錢穆") == "钱穆"
+    assert title_similarity("国史大纲", "國史大綱") == 1.0

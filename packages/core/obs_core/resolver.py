@@ -171,13 +171,19 @@ def decide(
             reason="weak_title_or_author_signal",
         )
 
+    # 标题与作者均精确一致：视为同一著作的不同版本（年份/出版社差异不再拉低分数），
+    # 但仍受 merge_threshold 约束（严格阈值下会进入复核）
+    exact_title_author = components.get("title", 0.0) >= 0.95 and components.get("author", 0.0) >= 0.90
+    if exact_title_author:
+        score = max(score, 0.90)
+
     if score >= cfg.merge_threshold:
         return Decision(
             type=DecisionType.AUTO_MERGE,
             score=score,
             work_id=best_work.work_id,
             components=components,
-            reason="similarity_above_merge_threshold",
+            reason="exact_title_and_author" if exact_title_author else "similarity_above_merge_threshold",
         )
     return Decision(
         type=DecisionType.REVIEW,

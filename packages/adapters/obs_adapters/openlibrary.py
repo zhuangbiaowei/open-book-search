@@ -22,6 +22,7 @@ from obs_core.models import (
     SourceKind,
 )
 from obs_core.normalize import normalize_isbn, normalize_language, parse_year
+from obs_core.zh import chinese_variants
 
 from obs_adapters.base import BaseAdapter
 
@@ -148,6 +149,17 @@ class OpenLibraryAdapter(BaseAdapter):
             extra={"ebook_access": ebook_access},
         )
 
+    @staticmethod
+    def _field_variants(field: str, value: str) -> str:
+        """字段查询的简繁变体：`title:("國史大綱" OR "国史大纲")`。"""
+        quoted = [f'"{variant.replace(chr(34), " ")}"' for variant in chinese_variants(value)]
+        return f"{field}:(" + " OR ".join(quoted) + ")"
+
+    @staticmethod
+    def _text_variants(value: str) -> str:
+        """自由文本的简繁变体：`国史大纲 OR 國史大綱`（不加引号，保留多词 AND 语义）。"""
+        return " OR ".join(chinese_variants(value))
+
     async def search(self, query: AdapterQuery) -> AdapterSearchResult:
         params: dict[str, Any] = {
             "limit": query.page_size,
@@ -161,13 +173,13 @@ class OpenLibraryAdapter(BaseAdapter):
         elif query.doi:
             return AdapterSearchResult(source_id=self.source_id, records=[])
         elif query.title:
-            params["title"] = query.title
+            params["q"] = self._field_variants("title", query.title)
         elif query.author:
-            params["author"] = query.author
+            params["q"] = self._field_variants("author", query.author)
         elif query.publisher:
             params["publisher"] = query.publisher
         elif query.keyword():
-            params["q"] = query.keyword()
+            params["q"] = self._text_variants(query.keyword())
         else:
             return AdapterSearchResult(source_id=self.source_id, records=[])
 

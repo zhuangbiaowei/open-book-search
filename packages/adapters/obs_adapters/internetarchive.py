@@ -24,6 +24,7 @@ from obs_core.models import (
     SourceKind,
 )
 from obs_core.normalize import normalize_format, normalize_isbn, parse_year
+from obs_core.zh import chinese_variants
 
 from obs_adapters.base import BaseAdapter
 from obs_adapters.util import as_list, first, strip_html
@@ -136,6 +137,18 @@ class InternetArchiveAdapter(BaseAdapter):
         )
 
     @staticmethod
+    def _variant_group(fields: tuple[str, ...], value: str) -> str:
+        """同一取值在各字段上的简繁变体 OR 组（用于提升跨简繁召回）。"""
+        parts = [
+            f"{field}:({_lucene_quote(variant)})"
+            for field in fields
+            for variant in chinese_variants(value)
+        ]
+        if len(parts) == 1:
+            return parts[0]
+        return "(" + " OR ".join(parts) + ")"
+
+    @staticmethod
     def _build_query(query: AdapterQuery) -> str:
         clauses: list[str] = []
         if query.isbn13:
@@ -143,17 +156,18 @@ class InternetArchiveAdapter(BaseAdapter):
         if query.isbn10:
             clauses.append(f"isbn:({_lucene_quote(query.isbn10)})")
         if query.title:
-            clauses.append(f"title:({_lucene_quote(query.title)})")
+            clauses.append(InternetArchiveAdapter._variant_group(("title",), query.title))
         if query.author:
-            clauses.append(f"creator:({_lucene_quote(query.author)})")
+            clauses.append(InternetArchiveAdapter._variant_group(("creator",), query.author))
         if query.publisher:
-            clauses.append(f"publisher:({_lucene_quote(query.publisher)})")
+            clauses.append(InternetArchiveAdapter._variant_group(("publisher",), query.publisher))
         if not clauses and query.text:
             # 书目检索只匹配标题/作者字段：Internet Archive 的全字段检索会命中 OCR 全文，
             # 返回大量仅在正文中提及关键词的期刊/论文，与图书检索意图无关。
             terms = [t for t in query.text.replace('"', " ").split() if t]
             term_clauses = [
-                f"(title:({_lucene_quote(term)}) OR creator:({_lucene_quote(term)}))" for term in terms
+                InternetArchiveAdapter._variant_group(("title", "creator"), term)
+                for term in terms
             ]
             if term_clauses:
                 clauses.append(" AND ".join(term_clauses))

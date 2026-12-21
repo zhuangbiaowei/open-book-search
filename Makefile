@@ -26,6 +26,9 @@ probe:
 index-rebuild:
 	$(PY) obs index rebuild
 
+dedupe:
+	$(PY) obs works dedupe --dry-run
+
 sources:
 	$(PY) obs sources list
 

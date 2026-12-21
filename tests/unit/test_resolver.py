@@ -57,12 +57,21 @@ def test_same_title_different_author_is_not_merged() -> None:
     assert decision.score < 0.70
 
 
-def test_review_band_when_author_and_title_match_but_year_far_apart() -> None:
-    record = _record(title="Meditations", authors=["Marcus Aurelius"], published_year=1900)
-    work = _work(title="Meditations", authors=["Marcus Aurelius"], year=1700)
+def test_review_band_when_title_is_near_match_and_year_far_apart() -> None:
+    record = _record(title="Pride and Prejudice: A Play", authors=["Jane Austen"], published_year=1900)
+    work = _work(title="Pride and Prejudice", authors=["Jane Austen"], year=1700)
     decision = decide(record, [work])
     assert decision.type is DecisionType.REVIEW
     assert 0.70 <= decision.score < 0.86
+
+
+def test_same_title_and_author_with_different_years_merges() -> None:
+    record = _record(title="國史大綱", authors=["錢穆"], published_year=1964)
+    work = _work(title="國史大綱", authors=["錢穆"], year=1956)
+    decision = decide(record, [work])
+    assert decision.type is DecisionType.AUTO_MERGE
+    assert decision.reason == "exact_title_and_author"
+    assert decision.work_id == "w1"
 
 
 def test_translation_with_different_title_is_new_work() -> None:
