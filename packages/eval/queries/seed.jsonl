@@ -181,20 +181,70 @@
 {"id": "q181", "category": "chinese", "query": {"q": "史记"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
 {"id": "q182", "category": "chinese", "query": {"q": "史记 司马迁"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
 {"id": "q183", "category": "chinese", "query": {"title": "史记"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
-{"id": "q184", "category": "chinese", "query": {"q": "想读 史记 这部中国古典著作"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
+{"id": "q184", "category": "chinese", "query": {"q": "想读 史记 这部中国经典著作"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
 {"id": "q185", "category": "chinese", "query": {"q": "道德经"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
 {"id": "q186", "category": "chinese", "query": {"q": "道德经 老子"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
 {"id": "q187", "category": "chinese", "query": {"title": "道德经"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
-{"id": "q188", "category": "chinese", "query": {"q": "想读 道德经 这部中国古典著作"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
+{"id": "q188", "category": "chinese", "query": {"q": "想读 道德经 这部中国经典著作"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
 {"id": "q189", "category": "chinese", "query": {"q": "论语"}, "expect": {"title_any": ["论语", "The Analects"]}}
 {"id": "q190", "category": "chinese", "query": {"q": "论语 孔子"}, "expect": {"title_any": ["论语", "The Analects"]}}
 {"id": "q191", "category": "chinese", "query": {"title": "论语"}, "expect": {"title_any": ["论语", "The Analects"]}}
-{"id": "q192", "category": "chinese", "query": {"q": "想读 论语 这部中国古典著作"}, "expect": {"title_any": ["论语", "The Analects"]}}
+{"id": "q192", "category": "chinese", "query": {"q": "想读 论语 这部中国经典著作"}, "expect": {"title_any": ["论语", "The Analects"]}}
 {"id": "q193", "category": "chinese", "query": {"q": "红楼梦"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}
 {"id": "q194", "category": "chinese", "query": {"q": "红楼梦 曹雪芹"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}
 {"id": "q195", "category": "chinese", "query": {"title": "红楼梦"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}
-{"id": "q196", "category": "chinese", "query": {"q": "想读 红楼梦 这部中国古典著作"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}
+{"id": "q196", "category": "chinese", "query": {"q": "想读 红楼梦 这部中国经典著作"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}
 {"id": "q197", "category": "chinese", "query": {"q": "孙子兵法"}, "expect": {"title_any": ["孙子兵法", "The Art of War"]}}
 {"id": "q198", "category": "chinese", "query": {"q": "孙子兵法 孙武"}, "expect": {"title_any": ["孙子兵法", "The Art of War"]}}
 {"id": "q199", "category": "chinese", "query": {"title": "孙子兵法"}, "expect": {"title_any": ["孙子兵法", "The Art of War"]}}
-{"id": "q200", "category": "chinese", "query": {"q": "想读 孙子兵法 这部中国古典著作"}, "expect": {"title_any": ["孙子兵法", "The Art of War"]}}
+{"id": "q200", "category": "chinese", "query": {"q": "想读 孙子兵法 这部中国经典著作"}, "expect": {"title_any": ["孙子兵法", "The Art of War"]}}
+{"id": "q201", "category": "chinese", "query": {"q": "国富论"}, "expect": {"title_any": ["国富论", "The Wealth of Nations", "Wealth of Nations", "国民财富的性质和原因的研究"]}}
+{"id": "q202", "category": "chinese", "query": {"q": "国富论 亚当·斯密"}, "expect": {"title_any": ["国富论", "The Wealth of Nations", "Wealth of Nations", "国民财富的性质和原因的研究"]}}
+{"id": "q203", "category": "chinese", "query": {"title": "国富论"}, "expect": {"title_any": ["国富论", "The Wealth of Nations", "Wealth of Nations", "国民财富的性质和原因的研究"]}}
+{"id": "q204", "category": "chinese", "query": {"q": "想读 国富论 这部中国经典著作"}, "expect": {"title_any": ["国富论", "The Wealth of Nations", "Wealth of Nations", "国民财富的性质和原因的研究"]}}
+{"id": "q205", "category": "chinese", "query": {"q": "论自由"}, "expect": {"title_any": ["论自由", "On Liberty", "群己权界论"]}}
+{"id": "q206", "category": "chinese", "query": {"q": "论自由 约翰·穆勒"}, "expect": {"title_any": ["论自由", "On Liberty", "群己权界论"]}}
+{"id": "q207", "category": "chinese", "query": {"title": "论自由"}, "expect": {"title_any": ["论自由", "On Liberty", "群己权界论"]}}
+{"id": "q208", "category": "chinese", "query": {"q": "想读 论自由 这部中国经典著作"}, "expect": {"title_any": ["论自由", "On Liberty", "群己权界论"]}}
+{"id": "q209", "category": "chinese", "query": {"q": "社会契约论"}, "expect": {"title_any": ["社会契约论", "The Social Contract", "民约论"]}}
+{"id": "q210", "category": "chinese", "query": {"q": "社会契约论 卢梭"}, "expect": {"title_any": ["社会契约论", "The Social Contract", "民约论"]}}
+{"id": "q211", "category": "chinese", "query": {"title": "社会契约论"}, "expect": {"title_any": ["社会契约论", "The Social Contract", "民约论"]}}
+{"id": "q212", "category": "chinese", "query": {"q": "想读 社会契约论 这部中国经典著作"}, "expect": {"title_any": ["社会契约论", "The Social Contract", "民约论"]}}
+{"id": "q213", "category": "chinese", "query": {"q": "君主论"}, "expect": {"title_any": ["君主论", "The Prince"]}}
+{"id": "q214", "category": "chinese", "query": {"q": "君主论 马基雅维利"}, "expect": {"title_any": ["君主论", "The Prince"]}}
+{"id": "q215", "category": "chinese", "query": {"title": "君主论"}, "expect": {"title_any": ["君主论", "The Prince"]}}
+{"id": "q216", "category": "chinese", "query": {"q": "想读 君主论 这部中国经典著作"}, "expect": {"title_any": ["君主论", "The Prince"]}}
+{"id": "q217", "category": "chinese", "query": {"q": "资本论"}, "expect": {"title_any": ["资本论", "Das Kapital", "Capital"]}}
+{"id": "q218", "category": "chinese", "query": {"q": "资本论 卡尔·马克思"}, "expect": {"title_any": ["资本论", "Das Kapital", "Capital"]}}
+{"id": "q219", "category": "chinese", "query": {"title": "资本论"}, "expect": {"title_any": ["资本论", "Das Kapital", "Capital"]}}
+{"id": "q220", "category": "chinese", "query": {"q": "想读 资本论 这部中国经典著作"}, "expect": {"title_any": ["资本论", "Das Kapital", "Capital"]}}
+{"id": "q221", "category": "chinese", "query": {"q": "西游记"}, "expect": {"title_any": ["西游记", "Journey to the West"]}}
+{"id": "q222", "category": "chinese", "query": {"q": "西游记 吴承恩"}, "expect": {"title_any": ["西游记", "Journey to the West"]}}
+{"id": "q223", "category": "chinese", "query": {"title": "西游记"}, "expect": {"title_any": ["西游记", "Journey to the West"]}}
+{"id": "q224", "category": "chinese", "query": {"q": "想读 西游记 这部中国经典著作"}, "expect": {"title_any": ["西游记", "Journey to the West"]}}
+{"id": "q225", "category": "chinese", "query": {"q": "三国演义"}, "expect": {"title_any": ["三国演义", "Romance of the Three Kingdoms"]}}
+{"id": "q226", "category": "chinese", "query": {"q": "三国演义 罗贯中"}, "expect": {"title_any": ["三国演义", "Romance of the Three Kingdoms"]}}
+{"id": "q227", "category": "chinese", "query": {"title": "三国演义"}, "expect": {"title_any": ["三国演义", "Romance of the Three Kingdoms"]}}
+{"id": "q228", "category": "chinese", "query": {"q": "想读 三国演义 这部中国经典著作"}, "expect": {"title_any": ["三国演义", "Romance of the Three Kingdoms"]}}
+{"id": "q229", "category": "chinese", "query": {"q": "水浒传"}, "expect": {"title_any": ["水浒传", "Water Margin"]}}
+{"id": "q230", "category": "chinese", "query": {"q": "水浒传 施耐庵"}, "expect": {"title_any": ["水浒传", "Water Margin"]}}
+{"id": "q231", "category": "chinese", "query": {"title": "水浒传"}, "expect": {"title_any": ["水浒传", "Water Margin"]}}
+{"id": "q232", "category": "chinese", "query": {"q": "想读 水浒传 这部中国经典著作"}, "expect": {"title_any": ["水浒传", "Water Margin"]}}
+{"id": "q233", "category": "chinese", "query": {"q": "聊斋志异"}, "expect": {"title_any": ["聊斋志异", "Strange Tales from a Chinese Studio"]}}
+{"id": "q234", "category": "chinese", "query": {"q": "聊斋志异 蒲松龄"}, "expect": {"title_any": ["聊斋志异", "Strange Tales from a Chinese Studio"]}}
+{"id": "q235", "category": "chinese", "query": {"title": "聊斋志异"}, "expect": {"title_any": ["聊斋志异", "Strange Tales from a Chinese Studio"]}}
+{"id": "q236", "category": "chinese", "query": {"q": "想读 聊斋志异 这部中国经典著作"}, "expect": {"title_any": ["聊斋志异", "Strange Tales from a Chinese Studio"]}}
+{"id": "q237", "category": "chinese", "query": {"q": "资治通鉴"}, "expect": {"title_any": ["资治通鉴", "Zizhi Tongjian"]}}
+{"id": "q238", "category": "chinese", "query": {"q": "资治通鉴 司马光"}, "expect": {"title_any": ["资治通鉴", "Zizhi Tongjian"]}}
+{"id": "q239", "category": "chinese", "query": {"title": "资治通鉴"}, "expect": {"title_any": ["资治通鉴", "Zizhi Tongjian"]}}
+{"id": "q240", "category": "chinese", "query": {"q": "想读 资治通鉴 这部中国经典著作"}, "expect": {"title_any": ["资治通鉴", "Zizhi Tongjian"]}}
+{"id": "q241", "category": "pinyin", "query": {"q": "daodejing"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
+{"id": "q242", "category": "pinyin", "query": {"q": "ddj"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
+{"id": "q243", "category": "pinyin", "query": {"q": "lunyu"}, "expect": {"title_any": ["论语", "The Analects"]}}
+{"id": "q244", "category": "pinyin", "query": {"q": "ly"}, "expect": {"title_any": ["论语", "The Analects"]}}
+{"id": "q245", "category": "pinyin", "query": {"q": "hongloumeng"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}
+{"id": "q246", "category": "pinyin", "query": {"q": "hlm"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}
+{"id": "q247", "category": "pinyin", "query": {"q": "sunzibingfa"}, "expect": {"title_any": ["孙子兵法", "The Art of War"]}}
+{"id": "q248", "category": "pinyin", "query": {"q": "szbf"}, "expect": {"title_any": ["孙子兵法", "The Art of War"]}}
+{"id": "q249", "category": "pinyin", "query": {"q": "guofulun"}, "expect": {"title_any": ["国富论", "The Wealth of Nations", "Wealth of Nations", "国民财富的性质和原因的研究"]}}
+{"id": "q250", "category": "pinyin", "query": {"q": "gfl"}, "expect": {"title_any": ["国富论", "The Wealth of Nations", "Wealth of Nations", "国民财富的性质和原因的研究"]}}

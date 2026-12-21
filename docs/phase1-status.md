@@ -11,7 +11,7 @@
 | M1 打通单源纵向切片 | ✅ 完成 | Normalizer / Entity Resolver / PG 索引 / 搜索链路；Gutendex + Open Library 契约测试打通（后续扩展至 8 个连接器） |
 | M2 数据源铺开与聚合 | ✅ 完成（实跑受网络限制，见下） | 8 个连接器、并行联邦 + 超时预算 + 部分失败降级、Ranking v1、Availability Checker |
 | M3 接口与详情 | ✅ 完成 | REST API v1、OpenAPI、Web UI（搜索/结果/详情/数据源页） |
-| M4 评测、性能与部署 | 🟡 大部分完成 | 题库 200 题、指标脚本、可用性探测、缓存、单命令部署文档、连接器指南已完成；**真实网络下跑满 200 题并达标待验证**；CI 自动评测门禁未启用 |
+| M4 评测、性能与部署 | ✅ 完成（指标已实测，见下） | 题库 250 题、指标脚本、可用性探测、缓存、部署文档、连接器指南、Web E2E 全部完成；真实网络 250 题评测已归档（Top-5 96.4%，p95 1.67s）；入口有效率 98.4%；仅完整镜像构建受本机 Docker 网络限制待复验 |
 | M5 发布 0.1.0 | ✅ 版本就绪 | CHANGELOG、README、验收记录；无已知 P0/P1 缺陷 |
 
 ## M0 工程奠基
@@ -73,16 +73,28 @@ curl -s -m 30 'http://localhost:8000/api/v1/search?q=pride+and+prejudice' | jq '
 
 | 交付物 | 证据 / 状态 |
 | --- | --- |
-| 评测题库 ≥200 道 | `packages/eval/queries/seed.jsonl`（200 道：title 40 / keyword 40 / author 30 / isbn 10 / year 30 / natural 30 / chinese 20），生成器 `obs_eval.generate_seed` |
-| 指标脚本（Top-5 命中率 / NDCG@10 / MRR / 延迟 / partial 率 / 分类指标 / 失败清单） | `packages/eval/obs_eval/{metrics,runner}.py`、`python -m obs_eval run` |
+| 评测题库 ≥200 道 | `packages/eval/queries/seed.jsonl`（**250 道**：title 40 / keyword 40 / author 30 / isbn 10 / year 30 / natural 30 / chinese 60 / pinyin 10），生成器 `obs_eval.generate_seed` |
+| 指标脚本（Top-5 命中率 / NDCG@10 / MRR / 客户端与服务端延迟 / partial 率 / 分类指标 / 失败清单） | `packages/eval/obs_eval/{metrics,runner}.py`、`python -m obs_eval run`；报告见 `packages/eval/reports/` |
 | 归并准确率评测（目标 ≥95%） | `python -m obs_eval dedup` → 本机结果 `accuracy = 1.0`（34 对） |
 | 可用性探测定时任务 | `obs_api/worker.py`（`probe_access_points_task` cron 每小时 15 分） |
 | 缓存与索引预热能力 | 查询缓存（Redis / 内存回退，TTL 60s）、`obs index rebuild` |
-| 单命令部署 | `cp .env.example .env && docker compose -f deploy/docker-compose.yml up -d --build`；`docker compose config -q` 校验通过；本机已分别以本地进程方式验证 API（18000）+ Web（13000）端到端可用（页面 200、搜索/详情/数据源/反馈代理均通过）。**完整镜像构建（Dockerfile.api / Dockerfile.web）需在可稳定访问 PyPI/npm 的环境复验一次** |
+| 单命令部署 | `cp .env.example .env && docker compose -f deploy/docker-compose.yml up -d --build`；`docker compose config -q` 校验通过；本地进程方式端到端验证通过；Dockerfile 修复 3 项；**完整镜像构建需在可访问 Docker Hub/ghcr 的环境复验**（见 `docs/deploy.md` §7） |
 | 连接器开发指南 + 半天接入验收 | `docs/connector-guide.md`（模板 + 规则 + 契约测试）；外部开发者计时试验待社区进行 |
-| 性能目标（p95 ≤2s） | 实测（本机 + 真实数据源部分可达）：端到端 1.61—1.81s（联邦预算 1.5s + 同步入库 0.14—0.30s + 索引/排序 <0.05s）；已优化：每源实时结果上限 8 条（`OBS_LIVE_RECORDS_PER_SOURCE`）、新鲜缓存跳过重复写入。**在稳定网络下用 200 题全量复验 p95 待做** |
-| **Top-5 命中率 ≥85%（真实网络）** | 🟡 **部分验证**：`title` 类别前 8 题（真实数据源）Top-1 = Top-5 = 1.0，评测链路已端到端跑通（`--out` 报告已生成）。200 题全量因本机网络对部分数据源间歇超时未能完成，需在稳定网络执行 `python -m obs_eval run` 后归档报告 |
-| 资源入口有效率 ≥95% | 🟡 **待验证**（依赖真实网络下的 `obs probe` 统计；状态机、坏链降权与展示已实现） |
+| 性能目标（p95 ≤2s） | **已达标**：250 题实测服务端 p95 = 1644ms（基线）/ 1674ms（M9′ 后），客户端 p95 1650/1678ms，max 1.81s；联邦预算 1.5s + 入库 0.1—0.3s；每源实时结果上限 8 条、新鲜缓存跳过重复写入、降级响应短缓存 15s |
+| Top-5 命中率 ≥85%（真实网络） | ✅ **达标**：250 题实测基线 88.0% → M9′ 后 **96.4%**（NDCG@10 0.894）；报告 `packages/eval/reports/{baseline,after-m9}.json` |
+| 资源入口有效率 ≥95% | ✅ **达标**：探测 500 条 → valid 492 / unverified 6 / broken 2 = **98.4%**（`packages/eval/reports/probe-run*.json`） |
+
+## Sprint R 补齐记录（Phase 1 收尾）
+
+| 编号 | 事项 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| R1 | 真实网络评测基线（250 题） | **Top-5 88.0%**、Top-1 79.6%、NDCG@10 0.8166、服务端 p95 1644ms；发现 ISBN 类 0%（多 ISBN 取第一个 + 门控）与拼音类 10%（未实现） | `packages/eval/reports/baseline.json`（另存首轮 200 题版 `baseline-200-v1.json`，其延迟口径含信号量等待已废弃） |
+| R1′ | 修复后复测（M9′ 后，同一 250 题） | **Top-5 96.4%**、Top-1 87.2%、NDCG@10 0.8940、服务端 p95 1674ms；ISBN 0→90%、拼音 10→90%、chinese 90→96.7%、author 90→93.3% | `packages/eval/reports/after-m9.json` |
+| R2 | 入口可用性探测 | 探测 500 条：valid 492（**98.4%** ≥95%）、unverified 6、broken 2；坏链自动降权并重新索引 | `packages/eval/reports/probe-run1.json`、`probe-run2.json` |
+| R3 | 部署链路验收 | `docker compose config -q` 通过；本地进程端到端（API 18000 + Web 13000）验证：首页/搜索/详情/数据源/反馈代理/404 全部通过；Dockerfile 静态修复 3 处；**镜像构建未完成**：本机 Docker daemon 代理 `127.0.0.1:7888` 不可用且无基础镜像缓存，需在可达 Docker Hub/ghcr 的环境复验（步骤见 `docs/deploy.md` §7） | `docs/deploy.md` |
+| R4 | Web E2E（Playwright 6 条） | **6/6 通过**（首页搜索→结果、筛选、详情入口、报坏链、数据源页、空结果+404）；独立 `obs_e2e` 库 + 禁用外部数据源 + 确定性种子（不访问外网）；CI 新增 `e2e` job | `apps/web/e2e/app.spec.ts`、`scripts/run-e2e.sh` |
+| R5 | Google Books 配额处理 | 429 归类为 `quota`，实时联邦写回数据源健康（`/sources` 与 Web 数据源页显示“配额受限”），熔断计数；文档补充 `GOOGLE_BOOKS_API_KEY`；新增适配器与集成测试 | `docs/sources/googlebooks.md`、`tests/integration::test_live_search_records_source_health_including_quota` |
+| R6 | worker 定时任务验证 | `arq` worker 成功启动并注册 4 个任务 + 2 个 cron（sync 每日 03:00、probe 每小时 15 分）；通过 arq 队列实际执行 `probe_access_points_task(5)` 返回 `{checked: 5, valid: 5}` 并回写结果；**24h 连续运行未验证**（环境时间限制），部署环境可 `docker compose logs -f worker` 观察 | `/tmp/obs_worker.log`（本机日志），`apps/api/obs_api/worker.py` |
 
 ## M5 发布 0.1.0
 
@@ -109,5 +121,8 @@ cd apps/web && npm run build
 # 评测
 uv run python -m obs_eval dedup
 uv run python -m obs_eval.generate_seed
-wc -l packages/eval/queries/seed.jsonl               # 200
+wc -l packages/eval/queries/seed.jsonl               # 250
+
+# Web E2E（Playwright 6 条）
+./scripts/run-e2e.sh
 ```

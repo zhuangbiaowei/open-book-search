@@ -13,6 +13,7 @@ members = [
     "obs-core",
     "obs-eval",
     "obs-index",
+    "obs-sdk",
     "open-book-search",
 ]
 
@@ -914,6 +915,7 @@ dependencies = [
     { name = "obs-adapters" },
     { name = "obs-core" },
     { name = "obs-index" },
+    { name = "obs-sdk" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
@@ -930,6 +932,7 @@ requires-dist = [
     { name = "obs-adapters", editable = "packages/adapters" },
     { name = "obs-core", editable = "packages/core" },
     { name = "obs-index", editable = "packages/index" },
+    { name = "obs-sdk", editable = "packages/sdk" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic-settings", specifier = ">=2.4" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -944,6 +947,7 @@ version = "0.1.0"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "pydantic" },
+    { name = "pypinyin" },
     { name = "pyyaml" },
     { name = "zhconv" },
 ]
@@ -951,6 +955,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2.7" },
+    { name = "pypinyin", specifier = ">=0.51" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "zhconv", specifier = ">=1.4" },
 ]
@@ -984,6 +989,36 @@ requires-dist = [
     { name = "obs-core", editable = "packages/core" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.30" },
 ]
+
+[[package]]
+name = "obs-sdk"
+version = "0.1.0"
+source = { editable = "packages/sdk" }
+dependencies = [
+    { name = "httpx" },
+    { name = "obs-adapters" },
+    { name = "obs-core" },
+    { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+testing = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "respx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "obs-adapters", editable = "packages/adapters" },
+    { name = "obs-core", editable = "packages/core" },
+    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8.2" },
+    { name = "pytest-asyncio", marker = "extra == 'testing'", specifier = ">=0.23" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "respx", marker = "extra == 'testing'", specifier = ">=0.21" },
+]
+provides-extras = ["testing"]
 
 [[package]]
 name = "open-book-search"
@@ -1279,6 +1314,15 @@ source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/43/ea/5194e52748b0da83d71e082d75496eaec6e58f419f5e184786ded517e6a9/pyjwt-2.15.1.tar.gz", hash = "sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8" }
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/50/ca/44de4e75f8aadc457f0634be3b542815078ded46dca30efb960edeecad6e/pyjwt-2.15.1-py3-none-any.whl", hash = "sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193" },
+]
+
+[[package]]
+name = "pypinyin"
+version = "0.56.0"
+source = { registry = "https://mirrors.aliyun.com/pypi/simple" }
+sdist = { url = "https://mirrors.aliyun.com/pypi/packages/ea/26/85f263a1111ab9adda8ef9fe99f3046e7d4a3f6946d857600d3c02986b06/pypinyin-0.56.0.tar.gz", hash = "sha256:777702eddb51da64b32872c21690df48cbfbdacc1f0bb574881f589628e79a67" }
+wheels = [
+    { url = "https://mirrors.aliyun.com/pypi/packages/56/b3/22faa9366922669d356cb01edf1daae4d7bc8cdbe9738c4e3c8d6eb6bc03/pypinyin-0.56.0-py2.py3-none-any.whl", hash = "sha256:6b7d286e06e362ad8a099112e0b53ab0159fb9e6239940f50b27b2873eba24fa" },
 ]
 
 [[package]]

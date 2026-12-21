@@ -11,6 +11,32 @@
 2. 调用外部 API（通过基类提供的 HTTP 封装）；
 3. 把源字段映射为 `AdapterRecord`。
 
+## 0. 快速开始（Connector SDK 脚手架）
+
+```bash
+# 生成独立连接器工程（默认输出到 ./connectors/<id>/）
+uv run obs connector new my_source --name "My Source"
+
+# 校验 manifest / 能力声明一致性（不联网）
+uv run obs connector lint connectors/my_source
+
+# 契约校验 + 运行该连接器自带的 pytest 回放测试
+uv run obs connector test connectors/my_source
+```
+
+生成内容：
+
+| 文件 | 说明 |
+| --- | --- |
+| `<id>_adapter.py` | manifest + Adapter 实现模板（已接入 `obs_sdk`） |
+| `pyproject.toml` | 独立包定义，含 `[project.entry-points."obs.adapters"]`（安装后 OBS 自动发现） |
+| `tests/test_<id>.py` + `tests/fixtures/<id>_search.json` | respx 离线回放契约测试模板 |
+| `config.sources.yaml.example` | 可直接合入 `config/sources.yaml` 的配置片段 |
+| `docs_sources.md` | 数据源核查记录模板（许可/条款/限流/访问类型映射） |
+
+`obs_sdk` 也提供 `validate_adapter`、`record_contract_issues`、`manifest_issues` 供自定义测试使用；
+内置 8 个连接器均通过同一套 `validate_adapter` 校验（见 `tests/unit/test_sdk.py`）。
+
 ## 2. 目录与骨架
 
 在 `packages/adapters/obs_adapters/` 下新增 `<source_id>.py`：

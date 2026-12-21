@@ -2,6 +2,46 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.2.0 — Sprint R（Phase 1 指标与部署链路）+ M9′ 中文匹配 + M6 Connector SDK
+
+### 中文匹配（M9′，提前完成）
+
+- **拼音检索**：索引新增 `pinyin_full`（紧凑全拼 `guoshidagang`）与 `pinyin_initials`（首字母 `gsdg`）列（迁移 `0002_pinyin`，GIN/btree 索引）；纯拉丁查询可命中中文标题；相关性门控与排序支持拼音匹配（`guo shi da gang` / `gsdg` → 國史大綱）。
+- **译名/别名表**：`config/aliases.yaml`（18 组书名 + 18 组作者别名，互为别名）；`QueryPlanner` 生成 `ParsedQuery.title_variants`，索引检索、相关性门控、排序与归并（EntityResolver）均使用别名：`论自由` ↔ `On Liberty`、`群己权界论` 互通且合并为同一 Work。
+- **作者跨文字匹配**：`author_similarity` 支持拼音 token 集合匹配（`Mu Qian` ↔ `錢穆`、`Qian Mu` ↔ `钱穆`，顺序不敏感）与作者别名（`孙武` ↔ `Sun Tzu`、`柏拉图` ↔ `Plato`）；索引 `search_text` 额外收录作者拼音与别名 token。
+- **评测题库**：200 → **250** 道（`chinese` 60：含译名/繁体/别名；新增 `pinyin` 10：全拼与首字母）。
+
+### 相关性 / 评测 / 数据源修复
+
+- **ISBN 精确检索修复**：Open Library 与 Internet Archive 的 ISBN 查询优先映射「查询的 ISBN」（此前取记录中第一个有效 ISBN，导致被相关性门控拦截）；ISBN 类 Top-5 由 0% → 90%。
+- **评测延迟口径修正**：`obs_eval` 的 `latency_ms` 只统计单次请求（不再包含并发信号量等待），新增 `server_latency_ms`（取响应 `timings_ms.total`）与 p50/p95。
+- **数据源健康回写**：每次搜索后按联邦结果更新 `source.health_status`（`ok` / `timeout` / `quota` / `needs_auth` / `circuit_open` / `error`）与 `last_error`；`/api/v1/sources` 与 Web 数据源页展示（配额受限/超时/熔断中）。
+- `config/sources.yaml`：`gutenberg.timeout_ms` 3000 → 8000（Gutendex 个别分页响应慢）。
+- 文档：`docs/sources/googlebooks.md` 增加配额与健康状态说明（匿名 429、`GOOGLE_BOOKS_API_KEY`）。
+
+### 部署与测试
+
+- **Dockerfile 修复**：移除 `# syntax` 指令；`Dockerfile.api` 固定 `UV_PYTHON=3.12` 并使用 `--python 3.12`（不依赖仓库 `.python-version`）。
+- **`docs/deploy.md`**：Compose 一键部署、端口占用处理、环境变量、升级回滚、备份恢复、运维清单与验收记录（完整镜像构建需在可达 Docker Hub/ghcr 的环境复验）。
+- **Playwright E2E**：`apps/web/e2e/app.spec.ts` 6 条主路径；`scripts/run-e2e.sh`（独立 `obs_e2e` 库、`tests/e2e-config` 禁用外部数据源、确定性种子 `scripts/seed_e2e.py`、`scripts/ensure_db.py`）；CI 新增 `e2e` job。
+- **Connector SDK**：新增 `packages/sdk`（`obs_sdk`：公共接口再导出、`validate_adapter` / `manifest_issues` / `record_contract_issues` 契约校验、脚手架与模块加载）；CLI 新增 `obs connector new / lint / test`（模板含 `pyproject.toml` entry point、respx 契约测试、`config.sources.yaml.example`、核查记录模板）。
+- 测试：**87** 个单元 + 连接器契约测试、**27** 个 PostgreSQL 集成测试（含拼音、别名、作者跨文字、健康回写、重复合并）；Playwright E2E 6/6。
+
+### 实测数字（本机真实数据源）
+
+| 指标 | 基线（250 题，旧代码） | M9′ 后 |
+| --- | --- | --- |
+| Top-1 命中率 | 79.6% | 87.2% |
+| Top-5 命中率 | 88.0% | **96.4%** |
+| NDCG@10 | 0.8166 | 0.8940 |
+| 服务端 p50 / p95 延迟 | 1547 / 1644 ms | 1562 / 1674 ms |
+| ISBN 类 Top-5 | 0% | 90% |
+| 拼音类 Top-5 | 10% | 90% |
+| chinese 类 Top-5 | 90.0% | 96.7% |
+
+- 入口可用性探测（R2）：500 条入口 → valid 492（**98.4%**，≥95%）、unverified 6、broken 2（`packages/eval/reports/probe-run*.json`）。
+- 报告归档：`packages/eval/reports/{baseline-200-v1,baseline,after-m9}.json`。
+
 ## 0.1.0 — Phase 1 MVP
 
 ### 性能与缓存

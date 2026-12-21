@@ -9,6 +9,7 @@ license = { text = "Apache-2.0" }
 members = [
     "packages/core",
     "packages/adapters",
+    "packages/sdk",
     "packages/index",
     "packages/eval",
     "apps/api",
@@ -17,6 +18,7 @@ members = [
 [tool.uv.sources]
 obs-core = { workspace = true }
 obs-adapters = { workspace = true }
+obs-sdk = { workspace = true }
 obs-index = { workspace = true }
 obs-eval = { workspace = true }
 obs-api = { workspace = true }

@@ -57,6 +57,22 @@ async def test_retries_once_on_5xx_then_succeeds():
 
 
 @pytest.mark.asyncio
+async def test_rate_limit_raises_adapter_error_with_status_code():
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://gutendex.com/books/").mock(return_value=httpx.Response(429, text="quota"))
+        adapter = _adapter()
+        try:
+            with pytest.raises(AdapterError) as excinfo:
+                await adapter.search(
+                    __import__("obs_core.models", fromlist=["AdapterQuery"]).AdapterQuery(text="x")
+                )
+        finally:
+            await adapter.aclose()
+    assert excinfo.value.status_code == 429
+    assert "rate limited" in str(excinfo.value)
+
+
+@pytest.mark.asyncio
 async def test_circuit_breaker_opens_after_failures_and_recovers():
     breaker = InMemoryCircuitBreaker(failure_threshold=2, window_s=60, open_s=0.05)
     assert await breaker.allow("s") is True

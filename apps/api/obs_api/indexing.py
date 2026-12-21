@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from obs_index.build import build_work_doc
 from obs_index.pg_index import PgSearchIndex
@@ -20,7 +21,9 @@ def _chunks(items: Sequence[str], size: int = BATCH_SIZE) -> list[list[str]]:
 
 
 async def rebuild_index(
-    session_factory: async_sessionmaker[AsyncSession], index: PgSearchIndex
+    session_factory: async_sessionmaker[AsyncSession],
+    index: PgSearchIndex,
+    alias_table: Any = None,
 ) -> dict[str, int]:
     async with session_factory() as session:
         all_ids = [str(work_id) for work_id in (await session.execute(select(Work.id))).scalars().all()]
@@ -29,7 +32,7 @@ async def rebuild_index(
     for chunk in _chunks(all_ids):
         async with session_factory() as session:
             works = await load_work_domains(session, chunk)
-        docs = [build_work_doc(work) for work in works]
+        docs = [build_work_doc(work, alias_table) for work in works]
         if docs:
             await index.index(docs)
             indexed += len(docs)

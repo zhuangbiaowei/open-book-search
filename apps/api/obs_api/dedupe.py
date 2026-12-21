@@ -31,6 +31,7 @@ async def merge_duplicate_works(
     index: Any = None,
     *,
     dry_run: bool = False,
+    alias_table: Any = None,
 ) -> dict[str, Any]:
     groups_out: list[dict[str, Any]] = []
     merged_count = 0
@@ -136,7 +137,7 @@ async def merge_duplicate_works(
 
         async with session_factory() as session:
             domains = await load_work_domains(session, sorted(affected_primary_ids))
-        docs = [build_work_doc(domain) for domain in domains]
+        docs = [build_work_doc(domain, alias_table) for domain in domains]
         if docs:
             await index.index(docs)
         # 被合并的旧作品索引文档由重定向与删除保证不再出现

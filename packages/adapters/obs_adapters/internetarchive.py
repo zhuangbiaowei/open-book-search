@@ -68,7 +68,7 @@ class InternetArchiveAdapter(BaseAdapter):
     def _base(self) -> str:
         return (self.config.base_url or API_BASE).rstrip("/")
 
-    def _map(self, doc: dict[str, Any]) -> AdapterRecord:
+    def _map(self, doc: dict[str, Any], prefer_isbn: str | None = None) -> AdapterRecord:
         identifier = str(first(doc.get("identifier"), ""))
         title = str(first(doc.get("title"), "")).strip()
         collections = {c.lower() for c in as_list(doc.get("collection"))}
@@ -106,12 +106,22 @@ class InternetArchiveAdapter(BaseAdapter):
 
         isbn10: str | None = None
         isbn13: str | None = None
+        candidates: list[tuple[str | None, str | None]] = []
         for raw in as_list(doc.get("isbn")):
             cand10, cand13 = normalize_isbn(raw)
-            if cand13 and not isbn13:
-                isbn13 = cand13
-            if cand10 and not isbn10:
-                isbn10 = cand10
+            if cand13 or cand10:
+                candidates.append((cand10, cand13))
+        if prefer_isbn:
+            for cand10, cand13 in candidates:
+                if prefer_isbn in (cand13, cand10):
+                    isbn13, isbn10 = cand13, cand10
+                    break
+        if not isbn13 and not isbn10:
+            for cand10, cand13 in candidates:
+                if cand13 and not isbn13:
+                    isbn13 = cand13
+                if cand10 and not isbn10:
+                    isbn10 = cand10
 
         year = parse_year(first(doc.get("year"))) or parse_year(first(doc.get("date")))
         languages = as_list(doc.get("language"))
@@ -206,7 +216,12 @@ class InternetArchiveAdapter(BaseAdapter):
             params.append(("fl[]", field))
         data = await self._get_json(f"{self._base}/advancedsearch.php", params=params)
         response = data.get("response") or {}
-        records = [self._map(doc) for doc in response.get("docs") or [] if doc.get("identifier")]
+        prefer_isbn = query.isbn13 or query.isbn10
+        records = [
+            self._map(doc, prefer_isbn=prefer_isbn)
+            for doc in response.get("docs") or []
+            if doc.get("identifier")
+        ]
         return AdapterSearchResult(
             source_id=self.source_id, records=records, total=response.get("numFound")
         )

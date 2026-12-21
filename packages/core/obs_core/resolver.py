@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from obs_core.aliases import AliasTable
 from obs_core.models import AdapterRecord
 from obs_core.normalize import author_similarity, normalize_title, title_similarity
 
@@ -98,15 +99,29 @@ def _publisher_score(pub_a: str | None, pub_b: str | None) -> float:
     return 1.0 if normalize_title(pub_a) == normalize_title(pub_b) else 0.0
 
 
-def match_score(record: AdapterRecord, work: WorkRef, config: ResolveConfig | None = None) -> dict[str, float]:
+def match_score(
+    record: AdapterRecord,
+    work: WorkRef,
+    config: ResolveConfig | None = None,
+    alias_table: AliasTable | None = None,
+) -> dict[str, float]:
     cfg = config or ResolveConfig()
+    record_titles = [record.title]
+    if record.original_title:
+        record_titles.append(record.original_title)
+    work_titles = [work.title]
+    if work.original_title:
+        work_titles.append(work.original_title)
+    if alias_table is not None:
+        record_titles = [v for title in record_titles for v in alias_table.expand_title(title)]
+        work_titles = [v for title in work_titles for v in alias_table.expand_title(title)]
     title_sim = max(
-        title_similarity(record.title, work.title),
-        title_similarity(record.original_title, work.title) if record.original_title else 0.0,
-        title_similarity(record.title, work.original_title) if work.original_title else 0.0,
+        title_similarity(a, b) for a in record_titles for b in work_titles if a and b
     )
     authors = record.authors or record.translators
-    author_sim = author_similarity(authors, work.authors) if authors and work.authors else 0.0
+    author_sim = (
+        author_similarity(authors, work.authors, alias_table) if authors and work.authors else 0.0
+    )
     year_sim = _year_score(record.published_year, work.year)
     publisher_sim = _publisher_score(record.publisher, work.publisher)
     total = (
@@ -128,6 +143,7 @@ def decide(
     record: AdapterRecord,
     existing: Sequence[WorkRef],
     config: ResolveConfig | None = None,
+    alias_table: AliasTable | None = None,
 ) -> Decision:
     """对一条新记录，在若干已存在 Work 候选中做归并决策。"""
     cfg = config or ResolveConfig()
@@ -148,7 +164,7 @@ def decide(
     # 2) 加权相似度，取最高分候选
     best: tuple[float, WorkRef | None, dict[str, float]] = (0.0, None, {})
     for work in existing:
-        components = match_score(record, work, cfg)
+        components = match_score(record, work, cfg, alias_table)
         if components["total"] > best[0]:
             best = (components["total"], work, components)
 

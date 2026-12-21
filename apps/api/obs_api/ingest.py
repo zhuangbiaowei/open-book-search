@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from obs_core.aliases import AliasTable
 from obs_core.models import (
     AdapterManifest,
     AdapterRecord,
@@ -124,12 +125,14 @@ class IngestService:
         resolve_config: ResolveConfig | None = None,
         manifest_map: dict[str, AdapterManifest] | None = None,
         record_ttl_days: int = 7,
+        alias_table: AliasTable | None = None,
     ) -> None:
         self.session_factory = session_factory
         self.index = index
         self.resolve_config = resolve_config or ResolveConfig()
         self.manifest_map = manifest_map or {}
         self.record_ttl_days = record_ttl_days
+        self.alias_table = alias_table
 
     # -- 对外入口 ----------------------------------------------------------
 
@@ -166,7 +169,7 @@ class IngestService:
         try:
             async with self.session_factory() as session:
                 works = await load_work_domains(session, list(work_ids))
-            docs = [build_work_doc(work) for work in works]
+            docs = [build_work_doc(work, self.alias_table) for work in works]
             if docs:
                 await self.index.index(docs)
         except Exception:  # noqa: BLE001 - 索引失败不影响主流程，可由 rebuild 恢复
@@ -228,13 +231,21 @@ class IngestService:
         identifiers = record.identifiers()
         refs = await find_work_refs_by_identifiers(session, list(identifiers))
         seen_ids = {ref.work_id for ref in refs}
-        if len(refs) < 5:
+        title_variants = (
+            self.alias_table.expand_title(record.title) if self.alias_table is not None else [record.title]
+        )
+        for variant in title_variants:
+            if len(refs) >= 5:
+                break
             title_refs = await find_work_refs_by_title(
-                session, normalize_title(record.title), exclude=seen_ids, limit=5
+                session, normalize_title(variant), exclude=seen_ids, limit=5
             )
-            refs.extend(title_refs)
+            for ref in title_refs:
+                if ref.work_id not in seen_ids:
+                    seen_ids.add(ref.work_id)
+                    refs.append(ref)
 
-        decision = decide(record, refs, self.resolve_config)
+        decision = decide(record, refs, self.resolve_config, self.alias_table)
         created_work = False
         if decision.should_merge and decision.work_id:
             work = await session.get(Work, decision.work_id)

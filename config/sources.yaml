@@ -3,7 +3,7 @@
 sources:
   gutenberg:
     enabled: true
-    timeout_ms: 3000
+    timeout_ms: 8000
     rate_limit_rpm: 60
 
   openlibrary:

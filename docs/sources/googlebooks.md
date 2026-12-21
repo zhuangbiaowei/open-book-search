@@ -37,6 +37,17 @@
 | `imageLinks.thumbnail` | `cover_url`（强制 https） |
 | `canonicalVolumeLink` | `source_url` |
 
+## 配额与健康状态（Sprint R / R5）
+
+- 未配置 `GOOGLE_BOOKS_API_KEY` 时使用匿名配额（按出口 IP 计算），高并发或共享出口 IP 很容易返回
+  `HTTP 429 Quota exceeded for quota metric 'Queries'`。
+- 连接器把 429 归类为 `AdapterError(status_code=429, "rate limited ...")`：本次搜索结果标记 `partial=true`
+  且 `failed_sources` 包含 `googlebooks`；同时实时联邦会将该数据源健康状态写为 `quota`（`/api/v1/sources` 可见，Web 数据源页显示“配额受限”），
+  熔断器计入失败次数，避免持续放大请求。
+- 配置 `GOOGLE_BOOKS_API_KEY`（在 Google Cloud Console 启用 Books API 后创建）可显著提高配额；
+  环境变量已列入 `.env.example` 与 `deploy/docker-compose.yml`。
+- 网络恢复且配额可用后，一次成功的搜索会把健康状态恢复为 `ok` 并清空 `last_error`。
+
 ## 已知限制
 
 - Google Books 返回的 `publishedDate` 可能是具体日期，`parse_year` 只保留年份。

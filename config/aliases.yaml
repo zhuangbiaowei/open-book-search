@@ -1,0 +1,83 @@
+# 图书译名 / 别名表（开发计划 M9′）
+# 作用：
+#   1) 查询扩展：用户搜「论自由」时，可匹配到标题为 "On Liberty" 的记录（反之亦然）；
+#   2) 归并：标题/作者命中同一别名组视为同一著作/作者；
+#   3) 相关性门控与排序：查询变体逐一与候选标题比较。
+# 说明：同一组内的所有写法互为别名（不区分 canonical 与 alias 的方向）。
+# 维护：新增条目请附来源说明；组内写法需保证指向同一著作/同一作者。
+
+titles:
+  - canonical: "On Liberty"
+    aliases: ["论自由", "論自由", "群己权界论", "群己權界論"]
+  - canonical: "The Wealth of Nations"
+    aliases: ["国富论", "國富論", "国民财富的性质和原因的研究", "An Inquiry into the Nature and Causes of the Wealth of Nations"]
+  - canonical: "The Prince"
+    aliases: ["君主论", "君主論", "君王论"]
+  - canonical: "The Social Contract"
+    aliases: ["社会契约论", "社會契約論", "民约论"]
+  - canonical: "Das Kapital"
+    aliases: ["资本论", "資本論", "Capital"]
+  - canonical: "Tao Te Ching"
+    aliases: ["道德经", "道德經", "老子道德经", "Dao De Jing"]
+  - canonical: "The Analects"
+    aliases: ["论语", "論語", "Analects", "孔子论语"]
+  - canonical: "The Art of War"
+    aliases: ["孙子兵法", "孫子兵法", "孙武兵法", "孫武兵法", "Sunzi Bingfa"]
+  - canonical: "Dream of the Red Chamber"
+    aliases: ["红楼梦", "紅樓夢", "石头记", "石頭記", "Hong Lou Meng"]
+  - canonical: "Journey to the West"
+    aliases: ["西游记", "西遊記", "西游释厄传"]
+  - canonical: "Romance of the Three Kingdoms"
+    aliases: ["三国演义", "三國演義", "三国志通俗演义"]
+  - canonical: "Water Margin"
+    aliases: ["水浒传", "水滸傳", "忠义水浒传"]
+  - canonical: "Pride and Prejudice"
+    aliases: ["傲慢与偏见", "傲慢與偏見"]
+  - canonical: "The Odyssey"
+    aliases: ["奥德赛", "奧德賽", "奥德修纪"]
+  - canonical: "The Iliad"
+    aliases: ["伊利亚特", "伊利亞特", "伊里亚特"]
+  - canonical: "The Divine Comedy"
+    aliases: ["神曲", "神曲·地狱篇", "La Divina Commedia"]
+  - canonical: "The Republic"
+    aliases: ["理想国", "理想國"]
+  - canonical: "Meditations"
+    aliases: ["沉思录", "沉思錄", "马上沉思录"]
+
+authors:
+  - canonical: "钱穆"
+    aliases: ["錢穆", "Mu Qian", "Ch'ien Mu", "Qian Mu", "Chien Mu"]
+  - canonical: "孙武"
+    aliases: ["孫武", "Sun Tzu", "Sunzi", "Sun Wu"]
+  - canonical: "老子"
+    aliases: ["Laozi", "Lao Tzu", "Lao-Tzu", "Lao Tan"]
+  - canonical: "孔子"
+    aliases: ["Confucius", "Kongzi", "Kong Fuzi"]
+  - canonical: "司马迁"
+    aliases: ["司馬遷", "Sima Qian", "Ssu-ma Ch'ien"]
+  - canonical: "曹雪芹"
+    aliases: ["Cao Xueqin", "Ts'ao Hsueh-ch'in"]
+  - canonical: "李清照"
+    aliases: ["Li Qingzhao", "Li Ch'ing-chao"]
+  - canonical: "Plato"
+    aliases: ["柏拉图", "柏拉圖", "Platon"]
+  - canonical: "Aristotle"
+    aliases: ["亚里士多德", "亞里士多德"]
+  - canonical: "Karl Marx"
+    aliases: ["马克思", "馬克思", "Marx"]
+  - canonical: "Charles Darwin"
+    aliases: ["达尔文", "達爾文", "Darwin"]
+  - canonical: "Adam Smith"
+    aliases: ["亚当·斯密", "亞當·斯密", "Adam Smith"]
+  - canonical: "John Stuart Mill"
+    aliases: ["约翰·穆勒", "約翰·穆勒", "约翰·斯图尔特·密尔", "密尔", "穆勒", "J. S. Mill"]
+  - canonical: "Jean-Jacques Rousseau"
+    aliases: ["卢梭", "盧梭", "Rousseau"]
+  - canonical: "Niccolò Machiavelli"
+    aliases: ["马基雅维利", "馬基雅維利", "Machiavelli"]
+  - canonical: "Homer"
+    aliases: ["荷马", "荷馬"]
+  - canonical: "Dante Alighieri"
+    aliases: ["但丁", "Dante"]
+  - canonical: "Miguel de Cervantes"
+    aliases: ["塞万提斯", "塞萬提斯", "Cervantes"]

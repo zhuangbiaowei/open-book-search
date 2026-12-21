@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 
+from obs_core.aliases import EMPTY_ALIASES, AliasTable
 from obs_core.models import (
     AdapterManifest,
     Format,
@@ -50,6 +51,9 @@ def extract_identifiers(text: str) -> tuple[str, str | None, str | None]:
 
 
 class QueryPlanner:
+    def __init__(self, alias_table: AliasTable | None = None) -> None:
+        self.aliases = alias_table or EMPTY_ALIASES
+
     def parse(self, query: Query) -> ParsedQuery:
         parsed = ParsedQuery(
             raw_text=(query.text or "").strip(),
@@ -90,6 +94,11 @@ class QueryPlanner:
         parsed.terms = tokenize(text_for_terms)
         if not parsed.lang and parsed.raw_text and is_cjk(parsed.raw_text):
             parsed.lang_hint = "zh"
+
+        # 别名/译名扩展（config/aliases.yaml）：论自由 → [论自由, On Liberty, ...]
+        base_query = parsed.title or parsed.raw_text
+        if base_query:
+            parsed.title_variants = self.aliases.expand_title(base_query)
 
         # 排序与分页参数的防御性校验
         if parsed.year_from and parsed.year_to and parsed.year_from > parsed.year_to:

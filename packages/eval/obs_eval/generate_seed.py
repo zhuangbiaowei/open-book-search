@@ -100,7 +100,25 @@ CHINESE: list[dict] = [
     {"title": "论语", "zh_title": "论语", "zh_author": "孔子", "aliases": ["The Analects"]},
     {"title": "红楼梦", "zh_title": "红楼梦", "zh_author": "曹雪芹", "aliases": ["Dream of the Red Chamber"]},
     {"title": "孙子兵法", "zh_title": "孙子兵法", "zh_author": "孙武", "aliases": ["The Art of War"]},
+    {"title": "国富论", "zh_title": "国富论", "zh_author": "亚当·斯密",
+     "aliases": ["The Wealth of Nations", "Wealth of Nations", "国民财富的性质和原因的研究"]},
+    {"title": "论自由", "zh_title": "论自由", "zh_author": "约翰·穆勒",
+     "aliases": ["On Liberty", "群己权界论"]},
+    {"title": "社会契约论", "zh_title": "社会契约论", "zh_author": "卢梭",
+     "aliases": ["The Social Contract", "民约论"]},
+    {"title": "君主论", "zh_title": "君主论", "zh_author": "马基雅维利", "aliases": ["The Prince"]},
+    {"title": "资本论", "zh_title": "资本论", "zh_author": "卡尔·马克思", "aliases": ["Das Kapital", "Capital"]},
+    {"title": "西游记", "zh_title": "西游记", "zh_author": "吴承恩", "aliases": ["Journey to the West"]},
+    {"title": "三国演义", "zh_title": "三国演义", "zh_author": "罗贯中",
+     "aliases": ["Romance of the Three Kingdoms"]},
+    {"title": "水浒传", "zh_title": "水浒传", "zh_author": "施耐庵", "aliases": ["Water Margin"]},
+    {"title": "聊斋志异", "zh_title": "聊斋志异", "zh_author": "蒲松龄",
+     "aliases": ["Strange Tales from a Chinese Studio"]},
+    {"title": "资治通鉴", "zh_title": "资治通鉴", "zh_author": "司马光",
+     "aliases": ["Zizhi Tongjian"]},
 ]
+
+PINYIN_BOOK_TITLES = ("道德经", "论语", "红楼梦", "孙子兵法", "国富论")
 
 
 def _entry(entries: list[dict], category: str, params: dict, expect: dict) -> None:
@@ -167,13 +185,23 @@ def build_queries() -> list[dict]:
         text = f"I want to read {book['title']}, {book['topic']}, written by {book['author']}"
         _entry(entries, "natural", {"q": text}, {"title": book["title"], "author": book["author"]})
 
-    # 7) 中文书名（5 书 × 4 种提问 = 20）
+    # 7) 中文书名（15 书 × 4 种提问 = 60）：覆盖简体、繁体、译名（别名）
     for book in CHINESE:
         expect = {"title_any": [book["title"], *book["aliases"]]}
         _entry(entries, "chinese", {"q": book["zh_title"]}, expect)
         _entry(entries, "chinese", {"q": f"{book['zh_title']} {book['zh_author']}"}, expect)
         _entry(entries, "chinese", {"title": book["zh_title"]}, expect)
-        _entry(entries, "chinese", {"q": f"想读 {book['zh_title']} 这部中国古典著作"}, expect)
+        _entry(entries, "chinese", {"q": f"想读 {book['zh_title']} 这部中国经典著作"}, expect)
+
+    # 8) 拼音检索（5 书 × 2 种写法 = 10）：全拼 与 首字母
+    from obs_core.zh import to_pinyin_compact, to_pinyin_initials
+
+    for book in CHINESE:
+        if book["zh_title"] not in PINYIN_BOOK_TITLES:
+            continue
+        expect = {"title_any": [book["title"], *book["aliases"]]}
+        _entry(entries, "pinyin", {"q": to_pinyin_compact(book["zh_title"])}, expect)
+        _entry(entries, "pinyin", {"q": to_pinyin_initials(book["zh_title"])}, expect)
 
     return entries
 

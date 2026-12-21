@@ -50,5 +50,9 @@ class Settings(BaseSettings):
         return Path(self.config_dir) / "sources.yaml"
 
     @property
+    def aliases_config_path(self) -> Path:
+        return Path(self.config_dir) / "aliases.yaml"
+
+    @property
     def is_readonly(self) -> bool:
         return self.mode == "readonly"

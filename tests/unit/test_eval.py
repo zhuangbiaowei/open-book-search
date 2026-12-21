@@ -57,6 +57,7 @@ def test_seed_dataset_is_complete_and_valid() -> None:
         "year",
         "natural",
         "chinese",
+        "pinyin",
     }
     allowed_params = {
         "q",

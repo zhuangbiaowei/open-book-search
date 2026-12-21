@@ -54,6 +54,7 @@ def summarize(outcomes: Sequence[dict[str, Any]]) -> dict[str, Any]:
     errors = [o for o in outcomes if o.get("error")]
     valid = [o for o in outcomes if not o.get("error")]
     latencies = [o.get("latency_ms", 0) for o in valid]
+    server_latencies = [o["server_ms"] for o in valid if isinstance(o.get("server_ms"), (int, float))]
 
     def _block(items: Sequence[dict[str, Any]]) -> dict[str, Any]:
         if not items:
@@ -83,6 +84,11 @@ def summarize(outcomes: Sequence[dict[str, Any]]) -> dict[str, Any]:
             "p50": round(percentile(latencies, 50), 1),
             "p95": round(percentile(latencies, 95), 1),
             "max": round(max(latencies), 1) if latencies else 0.0,
+        },
+        "server_latency_ms": {
+            "p50": round(percentile(server_latencies, 50), 1),
+            "p95": round(percentile(server_latencies, 95), 1),
+            "max": round(max(server_latencies), 1) if server_latencies else 0.0,
         },
         "by_category": by_category,
         "failures": [

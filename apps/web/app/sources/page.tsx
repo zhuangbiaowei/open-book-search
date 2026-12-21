@@ -8,6 +8,9 @@ const HEALTH_LABELS: Record<string, string> = {
   needs_auth: "需要认证",
   syncing: "同步中",
   disabled: "已停用",
+  timeout: "超时",
+  quota: "配额受限",
+  circuit_open: "熔断中",
 };
 
 const HEALTH_STYLES: Record<string, string> = {
@@ -17,6 +20,9 @@ const HEALTH_STYLES: Record<string, string> = {
   needs_auth: "border-amber-200 bg-amber-50 text-amber-800",
   syncing: "border-sky-200 bg-sky-50 text-sky-800",
   disabled: "border-stone-200 bg-stone-50 text-stone-500",
+  timeout: "border-amber-200 bg-amber-50 text-amber-800",
+  quota: "border-amber-200 bg-amber-50 text-amber-800",
+  circuit_open: "border-rose-200 bg-rose-50 text-rose-700",
 };
 
 export default async function SourcesPage() {

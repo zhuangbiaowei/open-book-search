@@ -1,0 +1,148 @@
+{
+  "total": 250,
+  "errors": 0,
+  "valid": 250,
+  "top1_hit_rate": 0.872,
+  "top5_hit_rate": 0.964,
+  "ndcg_at_10": 0.894,
+  "mrr": 0.9088,
+  "partial_rate": 0.984,
+  "latency_ms": {
+    "p50": 1566.0,
+    "p95": 1677.7,
+    "max": 1823.5
+  },
+  "server_latency_ms": {
+    "p50": 1562.0,
+    "p95": 1674.4,
+    "max": 1807
+  },
+  "by_category": {
+    "author": {
+      "count": 30,
+      "top1_hit_rate": 0.4667,
+      "top5_hit_rate": 0.9333,
+      "ndcg_at_10": 0.724,
+      "mrr": 0.6381
+    },
+    "chinese": {
+      "count": 60,
+      "top1_hit_rate": 0.9667,
+      "top5_hit_rate": 0.9667,
+      "ndcg_at_10": 0.9654,
+      "mrr": 0.9667
+    },
+    "isbn": {
+      "count": 10,
+      "top1_hit_rate": 0.9,
+      "top5_hit_rate": 0.9,
+      "ndcg_at_10": 0.9,
+      "mrr": 0.9
+    },
+    "keyword": {
+      "count": 40,
+      "top1_hit_rate": 0.975,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 0.8976,
+      "mrr": 0.9875
+    },
+    "natural": {
+      "count": 30,
+      "top1_hit_rate": 0.9667,
+      "top5_hit_rate": 0.9667,
+      "ndcg_at_10": 0.8722,
+      "mrr": 0.9667
+    },
+    "pinyin": {
+      "count": 10,
+      "top1_hit_rate": 0.7,
+      "top5_hit_rate": 0.9,
+      "ndcg_at_10": 0.8178,
+      "mrr": 0.7893
+    },
+    "title": {
+      "count": 40,
+      "top1_hit_rate": 0.975,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 0.9902,
+      "mrr": 0.9875
+    },
+    "year": {
+      "count": 30,
+      "top1_hit_rate": 0.7667,
+      "top5_hit_rate": 0.9333,
+      "ndcg_at_10": 0.8329,
+      "mrr": 0.8386
+    }
+  },
+  "failures": [
+    {
+      "id": "q100",
+      "category": "author",
+      "top_titles": [
+        "Tagebücher",
+        "Erzählungen und kleine Prosa",
+        "Die Verwandlung"
+      ]
+    },
+    {
+      "id": "q108",
+      "category": "author",
+      "top_titles": [
+        "Life on the Mississippi",
+        "The Adventures of Tom Sawyer",
+        "Roughing It"
+      ]
+    },
+    {
+      "id": "q116",
+      "category": "isbn",
+      "top_titles": [
+        "πολιτεία"
+      ]
+    },
+    {
+      "id": "q142",
+      "category": "year",
+      "top_titles": []
+    },
+    {
+      "id": "q149",
+      "category": "year",
+      "top_titles": [
+        "Don Quixote",
+        "Don Quixote",
+        "Miguel de Cervantes's Don Quixote"
+      ]
+    },
+    {
+      "id": "q153",
+      "category": "natural",
+      "top_titles": [
+        "Pride and Prejudice, a play founded on Jane Austen's novel",
+        "Sense and Sensibility Jane Austen",
+        "Sense and sensibility, Jane Austen"
+      ]
+    },
+    {
+      "id": "q214",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q216",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q244",
+      "category": "pinyin",
+      "top_titles": [
+        "Household words, No. 2, April 6, 1850 : $b A weekly journal",
+        "An historical account of all the voyages round the world, performed by English navigators, vol. 4 of 4 : $b Including those lately undertaken by order of His present Majesty. The whole faithfully extracted from the journals of the voyagers",
+        "An historical account of all the voyages round the world, performed by English navigators, vol. 2 of 4 : $b Including those lately undertaken by order of His present Majesty. The whole faithfully extracted from the journals of the voyagers"
+      ]
+    }
+  ],
+  "error_details": []
+}

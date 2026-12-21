@@ -1,0 +1,186 @@
+{
+  "total": 200,
+  "errors": 0,
+  "valid": 200,
+  "top1_hit_rate": 0.785,
+  "top5_hit_rate": 0.91,
+  "ndcg_at_10": 0.8309,
+  "mrr": 0.8358,
+  "partial_rate": 1.0,
+  "latency_ms": {
+    "p50": 82251.1,
+    "p95": 151863.3,
+    "max": 159645.7
+  },
+  "by_category": {
+    "author": {
+      "count": 30,
+      "top1_hit_rate": 0.4667,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 0.7432,
+      "mrr": 0.6594
+    },
+    "chinese": {
+      "count": 20,
+      "top1_hit_rate": 1.0,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0
+    },
+    "isbn": {
+      "count": 10,
+      "top1_hit_rate": 0.0,
+      "top5_hit_rate": 0.0,
+      "ndcg_at_10": 0.0,
+      "mrr": 0.0
+    },
+    "keyword": {
+      "count": 40,
+      "top1_hit_rate": 0.875,
+      "top5_hit_rate": 0.95,
+      "ndcg_at_10": 0.8862,
+      "mrr": 0.914
+    },
+    "natural": {
+      "count": 30,
+      "top1_hit_rate": 0.9,
+      "top5_hit_rate": 0.9333,
+      "ndcg_at_10": 0.8394,
+      "mrr": 0.9167
+    },
+    "title": {
+      "count": 40,
+      "top1_hit_rate": 0.925,
+      "top5_hit_rate": 0.925,
+      "ndcg_at_10": 0.925,
+      "mrr": 0.925
+    },
+    "year": {
+      "count": 30,
+      "top1_hit_rate": 0.8,
+      "top5_hit_rate": 0.9667,
+      "ndcg_at_10": 0.875,
+      "mrr": 0.8775
+    }
+  },
+  "failures": [
+    {
+      "id": "q016",
+      "category": "title",
+      "top_titles": [
+        "The Confessions of St. Augustine",
+        "Field Artillery Training. 1914"
+      ]
+    },
+    {
+      "id": "q024",
+      "category": "title",
+      "top_titles": []
+    },
+    {
+      "id": "q029",
+      "category": "title",
+      "top_titles": [
+        "The Souls of Black Folk"
+      ]
+    },
+    {
+      "id": "q051",
+      "category": "keyword",
+      "top_titles": [
+        "Homer",
+        "The Odyssey",
+        "The Odyssey"
+      ]
+    },
+    {
+      "id": "q075",
+      "category": "keyword",
+      "top_titles": [
+        "Don Quixote",
+        "Miguel de Cervantes's Don Quixote",
+        "Don Quixote"
+      ]
+    },
+    {
+      "id": "q111",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q112",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q113",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q114",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q115",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q116",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q117",
+      "category": "isbn",
+      "top_titles": [
+        "__None__"
+      ]
+    },
+    {
+      "id": "q118",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q119",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q120",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q149",
+      "category": "year",
+      "top_titles": [
+        "Don Quixote",
+        "Don Quixote",
+        "Miguel de Cervantes's Don Quixote"
+      ]
+    },
+    {
+      "id": "q153",
+      "category": "natural",
+      "top_titles": [
+        "Sense and Sensibility Jane Austen",
+        "Sense and sensibility, Jane Austen",
+        "The history of the Norman conquest of England, its causes and its results, Volume 3 (of 6)"
+      ]
+    },
+    {
+      "id": "q162",
+      "category": "natural",
+      "top_titles": [
+        "Iliad of Homer",
+        "War and the Iliad",
+        "The Iliad Homer"
+      ]
+    }
+  ],
+  "error_details": []
+}

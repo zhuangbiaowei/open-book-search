@@ -17,6 +17,7 @@ from obs_adapters.registry import (
     load_entry_point_adapters,
 )
 from obs_adapters.resilience import InMemoryCircuitBreaker, TokenBucketLimiter
+from obs_core.aliases import AliasTable, load_alias_table
 from obs_core.config import load_ranking_config, load_resolve_config
 from obs_core.rank import RankingConfig
 from obs_core.resolver import ResolveConfig
@@ -57,6 +58,7 @@ class Container:
         self.feedback_service: FeedbackService | None = None
         self.ranking_config: RankingConfig | None = None
         self.resolve_config: ResolveConfig | None = None
+        self.alias_table: AliasTable | None = None
         self.started = False
 
     async def startup(self) -> None:
@@ -98,6 +100,7 @@ class Container:
 
         self.ranking_config = load_ranking_config(settings.ranking_config_path)
         self.resolve_config = load_resolve_config(settings.resolve_config_path)
+        self.alias_table = load_alias_table(settings.aliases_config_path)
 
         self.index = PgSearchIndex(self.engine)
         self.ingest = IngestService(
@@ -106,6 +109,7 @@ class Container:
             self.resolve_config,
             self.registry.manifest_map(),
             settings.source_record_ttl_days,
+            self.alias_table,
         )
         self.search_service = SearchService(
             settings=settings,
@@ -116,6 +120,7 @@ class Container:
             cache=self.cache,
             ranking_config=self.ranking_config,
             resolve_config=self.resolve_config,
+            alias_table=self.alias_table,
         )
         self.work_service = WorkService(self.session_factory)
         self.source_service = SourceService(self.session_factory, self.registry)
@@ -147,7 +152,7 @@ class Container:
 
     async def rebuild_index(self) -> dict[str, int]:
         assert self.index is not None
-        return await rebuild_index(self.session_factory, self.index)
+        return await rebuild_index(self.session_factory, self.index, self.alias_table)
 
     async def health(self) -> dict[str, Any]:
         checks: dict[str, Any] = {}

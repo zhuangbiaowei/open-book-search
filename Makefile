@@ -1,4 +1,4 @@
-.PHONY: dev-up dev-down migrate api worker web test lint typecheck eval index-rebuild sync probe
+.PHONY: dev-up dev-down migrate api worker web test lint typecheck eval index-rebuild sync probe e2e dedupe
 
 PY := uv run --no-sync
 
@@ -45,6 +45,9 @@ lint:
 
 typecheck:
 	$(PY) mypy packages apps/api
+
+e2e:
+	./scripts/run-e2e.sh
 
 eval:
 	$(PY) python -m obs_eval --api http://localhost:8000 --queries packages/eval/queries/seed.jsonl

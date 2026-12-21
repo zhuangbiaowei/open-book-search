@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from obs_core.aliases import AliasTable, load_alias_table
+from obs_core.models import AdapterRecord, CandidateAccess, Query, WorkCandidate
+from obs_core.normalize import author_similarity
+from obs_core.planner import QueryPlanner
+from obs_core.rank import Ranker
+from obs_core.resolver import DecisionType, WorkRef, decide
+from obs_core.zh import (
+    pinyin_similarity,
+    to_pinyin,
+    to_pinyin_compact,
+    to_pinyin_initials,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _candidate(work_id: str, title: str, authors: list[str], **kwargs) -> WorkCandidate:
+    base = {
+        "work_id": work_id,
+        "title": title,
+        "authors": authors,
+        "languages": ["zh"],
+        "identifiers": set(),
+        "editions": [],
+        "access_points": [
+            CandidateAccess(
+                access_type=__import__("obs_core.models", fromlist=["AccessType"]).AccessType.FREE_DOWNLOAD,
+                source_id="gutenberg",
+                url="https://www.gutenberg.org/ebooks/1",
+            )
+        ],
+        "source_ids": ["gutenberg"],
+    }
+    base.update(kwargs)
+    return WorkCandidate(**base)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# 拼音
+# ---------------------------------------------------------------------------
+
+
+def test_pinyin_conversion() -> None:
+    assert to_pinyin("國史大綱") == "guo shi da gang"
+    assert to_pinyin("国史大纲") == "guo shi da gang"
+    assert to_pinyin_compact("國史大綱") == "guoshidagang"
+    assert to_pinyin_initials("國史大綱") == "gsdg"
+    assert to_pinyin_initials("红楼梦") == "hlm"
+    assert to_pinyin("Mu Qian") == "mu qian"
+    assert to_pinyin_compact("On Liberty") == "onliberty"
+
+
+def test_pinyin_similarity() -> None:
+    assert pinyin_similarity("guo shi da gang", "國史大綱") == 1.0
+    assert pinyin_similarity("guoshidagang", "國史大綱") == 1.0
+    assert pinyin_similarity("gsdg", "國史大綱") == 0.95
+    assert pinyin_similarity("guoshi", "國史大綱") == 0.85
+    assert pinyin_similarity("guo shi da gang", "红楼梦") == 0.0
+    assert pinyin_similarity("国史", "國史大綱") == 0.0  # 查询含 CJK，由文本匹配处理
+    assert pinyin_similarity("pride", "Pride and Prejudice") == 0.0
+
+
+def test_author_pinyin_matching_handles_name_order() -> None:
+    assert author_similarity(["Mu Qian"], ["錢穆"]) == 1.0
+    assert author_similarity(["Qian Mu"], ["钱穆"]) == 1.0
+    assert author_similarity(["Mu Qian"], ["鲁迅"]) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# 别名表
+# ---------------------------------------------------------------------------
+
+
+def test_alias_table_expand_and_same_group() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+    variants = table.expand_title("论自由")
+    assert "论自由" in variants and "On Liberty" in variants
+    assert table.same_title("论自由", "On Liberty") is True
+    assert table.same_title("论自由", "红楼梦") is False
+    author_variants = table.expand_author("孙武")
+    assert "Sun Tzu" in author_variants
+    assert table.same_author("Sun Tzu", "孙武") is True
+    assert table.same_author("孙武", "柏拉图") is False
+
+
+def test_author_similarity_uses_alias_table() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+    assert author_similarity(["Sun Tzu"], ["孙武"]) < 1.0
+    assert author_similarity(["Sun Tzu"], ["孙武"], table) == 1.0
+    assert author_similarity(["柏拉图"], ["Plato"], table) == 1.0
+
+
+def test_planner_expands_title_variants_via_alias_table() -> None:
+    table = AliasTable.from_dict(
+        {"titles": [{"canonical": "On Liberty", "aliases": ["论自由", "群己权界论"]}]}
+    )
+    planner = QueryPlanner(table)
+    parsed = planner.parse(Query(text="论自由"))
+    assert parsed.title_variants == ["论自由", "On Liberty", "群己权界论"]
+    assert parsed.title_variants[0] == "论自由"
+    # 无别名表时仅保留原文
+    parsed_plain = QueryPlanner().parse(Query(text="论自由"))
+    assert parsed_plain.title_variants == ["论自由"]
+
+
+def test_ranker_alias_and_pinyin_gate() -> None:
+    table = AliasTable.from_dict(
+        {
+            "titles": [{"canonical": "On Liberty", "aliases": ["论自由"]}],
+            "authors": [{"canonical": "John Stuart Mill", "aliases": ["约翰·穆勒"]}],
+        }
+    )
+    planner = QueryPlanner(table)
+    ranker = Ranker(alias_table=table)
+    target = _candidate("w1", "On Liberty", ["john stuart mill"])
+    unrelated = _candidate("w2", "红楼梦", ["曹雪芹"])
+
+    parsed = planner.parse(Query(text="论自由"))
+    assert ranker.matches_query(target, parsed) is True
+    assert ranker.matches_query(unrelated, parsed) is False
+    ranked = ranker.rank([unrelated, target], parsed)
+    assert [item.candidate.work_id for item in ranked] == ["w1"]
+
+    pinyin_parsed = planner.parse(Query(text="guo shi da gang"))
+    chinese_book = _candidate("w3", "國史大綱", ["钱穆"])
+    assert ranker.matches_query(chinese_book, pinyin_parsed) is True
+    assert ranker.matches_query(unrelated, pinyin_parsed) is False
+
+    initial_parsed = planner.parse(Query(text="hlm"))
+    assert ranker.matches_query(unrelated, initial_parsed) is True
+
+
+def test_resolver_merges_translated_titles_via_alias_table() -> None:
+    table = AliasTable.from_dict(
+        {
+            "titles": [{"canonical": "On Liberty", "aliases": ["论自由"]}],
+            "authors": [{"canonical": "John Stuart Mill", "aliases": ["约翰·穆勒"]}],
+        }
+    )
+    record = AdapterRecord(
+        source_id="openlibrary",
+        source_record_id="r1",
+        title="论自由",
+        authors=["约翰·穆勒"],
+        language="zh",
+        published_year=2020,
+    )
+    work = WorkRef(
+        work_id="w1",
+        title="On Liberty",
+        authors=["John Stuart Mill"],
+        language="en",
+        year=1859,
+    )
+    decision = decide(record, [work], alias_table=table)
+    assert decision.type is DecisionType.AUTO_MERGE
+    assert decision.work_id == "w1"
+    # 无别名表时无法归并
+    assert decide(record, [work]).type is DecisionType.CREATE_NEW

@@ -78,21 +78,33 @@ class OpenLibraryAdapter(BaseAdapter):
     def _base(self) -> str:
         return (self.config.base_url or API_BASE).rstrip("/")
 
-    def _map(self, doc: dict[str, Any]) -> AdapterRecord:
+    def _map(self, doc: dict[str, Any], prefer_isbn: str | None = None) -> AdapterRecord:
         key = str(doc.get("key") or "")
         source_url = f"https://openlibrary.org{key}" if key.startswith("/") else str(doc.get("url") or "")
         record_id = key.removeprefix("/works/").removeprefix("/books/") or key
 
         isbn13: str | None = None
         isbn10: str | None = None
+        candidates: list[tuple[str | None, str | None]] = []
         for raw in doc.get("isbn") or []:
             cand10, cand13 = normalize_isbn(str(raw))
-            if cand13 and not isbn13:
-                isbn13 = cand13
-            if cand10 and not isbn10:
-                isbn10 = cand10
-            if isbn13 and isbn10:
-                break
+            if cand13 or cand10:
+                candidates.append((cand10, cand13))
+        if prefer_isbn:
+            wanted13 = prefer_isbn if len(prefer_isbn) == 13 else None
+            wanted10 = prefer_isbn if len(prefer_isbn) == 10 else None
+            for cand10, cand13 in candidates:
+                if (wanted13 and cand13 == wanted13) or (wanted10 and cand10 == wanted10):
+                    isbn13, isbn10 = cand13, cand10
+                    break
+        if not isbn13 and not isbn10:
+            for cand10, cand13 in candidates:
+                if cand13 and not isbn13:
+                    isbn13 = cand13
+                if cand10 and not isbn10:
+                    isbn10 = cand10
+                if isbn13 and isbn10:
+                    break
 
         languages = [normalize_language(str(lang)) for lang in doc.get("language") or []]
         language = next((lang for lang in languages if lang), None)
@@ -184,8 +196,11 @@ class OpenLibraryAdapter(BaseAdapter):
             return AdapterSearchResult(source_id=self.source_id, records=[])
 
         data = await self._get_json(f"{self._base}/search.json", params=params)
+        prefer_isbn = query.isbn13 or query.isbn10
         records = [
-            self._map(doc) for doc in data.get("docs") or [] if doc.get("key") and doc.get("title")
+            self._map(doc, prefer_isbn=prefer_isbn)
+            for doc in data.get("docs") or []
+            if doc.get("key") and doc.get("title")
         ]
         return AdapterSearchResult(
             source_id=self.source_id, records=records, total=data.get("numFound")

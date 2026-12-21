@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from obs_core.models import IndexHit, ParsedQuery
-from obs_core.normalize import normalize_text, normalize_title
+from obs_core.normalize import normalize_text, normalize_title, tokenize
 from sqlalchemy import (
     Column,
     DateTime,
@@ -54,10 +54,14 @@ index_doc = Table(
     Column("formats", ARRAY(String), nullable=False, server_default="{}"),
     Column("access_summary", JSONB, nullable=False, server_default="{}"),
     Column("search_text", Text, nullable=False, server_default=""),
+    Column("pinyin_full", Text, nullable=False, server_default=""),
+    Column("pinyin_initials", Text, nullable=False, server_default=""),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
 _TOKEN_SAFE_RE = re.compile(r"[^0-9A-Za-z\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+_CJK_CHAR_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+_LATIN_QUERY_RE = re.compile(r"[a-z0-9\s'\-]+")
 
 
 def _escape_like(value: str) -> str:
@@ -108,6 +112,8 @@ class PgSearchIndex:
             "formats": list(doc.formats),
             "access_summary": dict(doc.access_summary),
             "search_text": doc.search_text,
+            "pinyin_full": doc.pinyin_full,
+            "pinyin_initials": doc.pinyin_initials,
         }
 
     async def index(self, docs: Sequence[WorkDoc]) -> None:
@@ -153,19 +159,54 @@ class PgSearchIndex:
             score_parts.append(literal(1.0))
 
         query_text = parsed.title or parsed.raw_text or parsed.author or parsed.publisher or ""
-        qnorm = normalize_title(query_text) or normalize_text(query_text)
-        if qnorm:
-            pattern = f"%{_escape_like(qnorm)}%"
+        variants = list(parsed.title_variants) or ([query_text] if query_text else [])
+        norm_variants: list[str] = []
+        seen_norms: set[str] = set()
+        for variant in variants:
+            vnorm = normalize_title(variant) or normalize_text(variant)
+            if vnorm and vnorm not in seen_norms:
+                seen_norms.add(vnorm)
+                norm_variants.append(vnorm)
+
+        for vnorm in norm_variants:
+            pattern = f"%{_escape_like(vnorm)}%"
             conds.append(index_doc.c.title_norm.ilike(pattern, escape="\\"))
             conds.append(index_doc.c.search_text.ilike(pattern, escape="\\"))
-            similarity = func.similarity(index_doc.c.title_norm, qnorm)
+            similarity = func.similarity(index_doc.c.title_norm, vnorm)
             conds.append(similarity > 0.15)
             score_parts.append(similarity)
             score_parts.append(
                 case((index_doc.c.title_norm.ilike(pattern, escape="\\"), 0.6), else_=0.0)
             )
 
-        ts_query = build_ts_query(parsed.terms)
+        # 拼音检索：纯拉丁字母查询（全拼 guo shi da gang / guoshidagang，或首字母 gsdg）
+        if query_text:
+            latin_query = normalize_text(query_text)
+            if (
+                latin_query
+                and not _CJK_CHAR_RE.search(latin_query)
+                and _LATIN_QUERY_RE.fullmatch(latin_query)
+            ):
+                compact = re.sub(r"[^a-z0-9]", "", latin_query)
+                if len(compact) >= 2:
+                    pinyin_pattern = f"%{compact}%"
+                    conds.append(index_doc.c.pinyin_full.like(pinyin_pattern))
+                    conds.append(index_doc.c.pinyin_initials == compact)
+                    score_parts.append(
+                        case(
+                            (index_doc.c.pinyin_full == compact, 1.0),
+                            (index_doc.c.pinyin_initials == compact, 0.95),
+                            (index_doc.c.pinyin_full.like(pinyin_pattern), 0.85),
+                            else_=0.0,
+                        )
+                    )
+
+        terms = list(parsed.terms)
+        for vnorm in norm_variants:
+            for token in tokenize(vnorm):
+                if token not in terms:
+                    terms.append(token)
+        ts_query = build_ts_query(terms)
         if ts_query:
             tsv = func.to_tsvector("simple", index_doc.c.search_text)
             tsquery = func.to_tsquery("simple", ts_query)

@@ -79,6 +79,12 @@ def build_parser() -> argparse.ArgumentParser:
     works.add_argument("action", choices=["dedupe"], help="dedupe: 合并重复的同一著作")
     works.add_argument("--dry-run", action="store_true", help="只输出将要合并的分组，不修改数据")
 
+    connector = sub.add_parser("connector", help="连接器开发工具（Connector SDK）")
+    connector.add_argument("action", choices=["new", "lint", "test"])
+    connector.add_argument("target", help="new: 连接器 id（如 my_source）；lint/test: 连接器目录或模块文件")
+    connector.add_argument("--dir", default="connectors", help="new: 输出目录（默认 ./connectors）")
+    connector.add_argument("--name", default=None, help="new: 数据源显示名称")
+
     return parser
 
 
@@ -132,12 +138,81 @@ def main(argv: Sequence[str] | None = None) -> int:
         _print(asyncio.run(_with_container(run)))
         return 0
 
+    if args.command == "connector":
+        from obs_sdk import create_connector, load_adapter_module, validate_adapter
+        from obs_sdk.scaffold import _find_adapter_file
+
+        if args.action == "new":
+            try:
+                created = create_connector(args.dir, args.target, args.name)
+            except (ValueError, FileExistsError) as exc:
+                print(f"错误：{exc}", file=sys.stderr)
+                return 1
+            target_dir = created[0].parent
+            _print(
+                {
+                    "created": [str(path) for path in created],
+                    "next_steps": [
+                        f"编辑 {target_dir}/{args.target}_adapter.py 与 docs_sources.md（核查记录）",
+                        f"运行：uv run obs connector lint {target_dir}",
+                        f"运行：uv run obs connector test {target_dir}",
+                        "把 config.sources.yaml.example 合入 config/sources.yaml 后启用",
+                    ],
+                }
+            )
+            return 0
+
+        if args.action == "lint":
+            from obs_adapters.config import SourceConfig
+
+            try:
+                module = load_adapter_module(args.target)
+            except (FileNotFoundError, ImportError) as exc:
+                print(f"错误：{exc}", file=sys.stderr)
+                return 1
+            adapter_cls = getattr(module, "ADAPTER", None)
+            if adapter_cls is None:
+                print("错误：连接器模块必须导出 ADAPTER 类", file=sys.stderr)
+                return 1
+            adapter = adapter_cls(SourceConfig(source_id=adapter_cls.manifest.id))
+            result = validate_adapter(adapter)
+            _print({"ok": result["ok"], "id": result["id"], "issues": result["issues"]})
+            return 0 if result["ok"] else 1
+
+        if args.action == "test":
+            import subprocess
+
+            from obs_adapters.config import SourceConfig
+
+            module = load_adapter_module(args.target)
+            adapter_cls = module.ADAPTER
+            adapter = adapter_cls(SourceConfig(source_id=adapter_cls.manifest.id))
+            lint_result = validate_adapter(adapter)
+            if not lint_result["ok"]:
+                _print({"ok": False, "id": lint_result["id"], "issues": lint_result["issues"]})
+                return 1
+            try:
+                tests_dir = _find_adapter_file(Path(args.target)).parent / "tests"
+            except FileNotFoundError:
+                tests_dir = Path(args.target) / "tests"
+            if not tests_dir.exists():
+                print("提示：未找到 tests/ 目录，仅完成 lint 校验", file=sys.stderr)
+                _print({"ok": True, "id": lint_result["id"], "issues": []})
+                return 0
+            completed = subprocess.run(
+                [sys.executable, "-m", "pytest", str(tests_dir), "-q"], check=False
+            )
+            return completed.returncode
+
     if args.command == "works" and args.action == "dedupe":
         from obs_api.dedupe import merge_duplicate_works
 
         async def run(container: Container) -> Any:
             return await merge_duplicate_works(
-                container.session_factory, container.index, dry_run=args.dry_run
+                container.session_factory,
+                container.index,
+                dry_run=args.dry_run,
+                alias_table=container.alias_table,
             )
 
         _print(asyncio.run(_with_container(run)))

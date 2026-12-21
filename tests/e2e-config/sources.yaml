@@ -1,0 +1,10 @@
+# E2E 测试配置：禁用所有实时/批量连接器，保证测试不访问外网、结果确定。
+sources:
+  gutenberg: {enabled: false}
+  openlibrary: {enabled: false}
+  internetarchive: {enabled: false}
+  googlebooks: {enabled: false}
+  doab: {enabled: false}
+  oapen: {enabled: false}
+  standardebooks: {enabled: false}
+  shuge: {enabled: false}

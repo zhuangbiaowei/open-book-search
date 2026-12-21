@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 from obs_core.models import AccessStatus, AdapterRecord, Work
 from obs_core.normalize import normalize_author, normalize_title, tokenize
+from obs_core.zh import to_pinyin, to_pinyin_compact, to_pinyin_initials
 
 from obs_index.base import WorkDoc
 
@@ -33,7 +35,20 @@ def _search_text(
     return " ".join(dict.fromkeys(pieces))
 
 
-def build_work_doc(work: Work) -> WorkDoc:
+def _author_search_terms(authors: Iterable[str], alias_table: Any = None) -> list[str]:
+    """作者检索词：原文 + 拼音分词 + 别名表扩展（如 Sun Tzu ↔ 孙武）。"""
+    terms: list[str] = []
+    for author in authors:
+        if not author:
+            continue
+        terms.append(author)
+        terms.extend(to_pinyin(author).split(" "))
+        if alias_table is not None and hasattr(alias_table, "expand_author"):
+            terms.extend(alias_table.expand_author(author))
+    return [term for term in dict.fromkeys(terms) if term]
+
+
+def build_work_doc(work: Work, alias_table: Any = None) -> WorkDoc:
     languages: list[str] = list(dict.fromkeys(work.languages or []))
     formats: set[str] = set()
     source_ids: set[str] = set()
@@ -60,11 +75,12 @@ def build_work_doc(work: Work) -> WorkDoc:
     search_text = _search_text(
         work.title,
         work.original_title,
-        authors,
+        _author_search_terms([*authors, *work.authors], alias_table),
         work.subjects,
         work.description,
         work.identifiers,
     )
+    pinyin_source = " ".join(part for part in (work.title, work.original_title) if part)
     return WorkDoc(
         work_id=work.id,
         title=work.title,
@@ -80,10 +96,12 @@ def build_work_doc(work: Work) -> WorkDoc:
         formats=sorted(formats),
         access_summary=access_summary,
         search_text=search_text,
+        pinyin_full=to_pinyin_compact(pinyin_source),
+        pinyin_initials=to_pinyin_initials(pinyin_source),
     )
 
 
-def build_doc_from_record(record: AdapterRecord, work_id: str) -> WorkDoc:
+def build_doc_from_record(record: AdapterRecord, work_id: str, alias_table: Any = None) -> WorkDoc:
     """实时联邦结果尚未落库时的临时文档（不写索引，仅用于候选构造）。"""
     identifiers = sorted(record.identifiers())
     title_norm = normalize_title(record.title)
@@ -92,6 +110,7 @@ def build_doc_from_record(record: AdapterRecord, work_id: str) -> WorkDoc:
     access_summary: dict[str, int] = {}
     for point in record.access_points:
         access_summary[point.access_type.value] = access_summary.get(point.access_type.value, 0) + 1
+    pinyin_source = " ".join(part for part in (record.title, record.original_title) if part)
     return WorkDoc(
         work_id=work_id,
         title=record.title,
@@ -108,9 +127,11 @@ def build_doc_from_record(record: AdapterRecord, work_id: str) -> WorkDoc:
         search_text=_search_text(
             record.title,
             record.original_title,
-            authors,
+            _author_search_terms([*authors, *record.authors], alias_table),
             record.subjects,
             record.description,
             identifiers,
         ),
+        pinyin_full=to_pinyin_compact(pinyin_source),
+        pinyin_initials=to_pinyin_initials(pinyin_source),
     )

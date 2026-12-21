@@ -78,8 +78,8 @@ async def evaluate(
             if "text" in params and "q" not in params:
                 params["q"] = params.pop("text")
             params.setdefault("page_size", 10)
-            started = time.perf_counter()
             async with semaphore:
+                started = time.perf_counter()
                 try:
                     response = await client.get("/api/v1/search", params=params)
                 except Exception as exc:  # noqa: BLE001
@@ -89,7 +89,7 @@ async def evaluate(
                         "error": f"{type(exc).__name__}: {exc}"[:300],
                         "latency_ms": (time.perf_counter() - started) * 1000,
                     }
-            latency_ms = (time.perf_counter() - started) * 1000
+                latency_ms = (time.perf_counter() - started) * 1000
             if response.status_code != 200:
                 return {
                     "id": item.id,
@@ -109,6 +109,7 @@ async def evaluate(
                 "ndcg_at_10": round(ndcg_at_k(relevances, 10), 4),
                 "mrr": round(mrr(relevances), 4),
                 "latency_ms": latency_ms,
+                "server_ms": (payload.get("timings_ms") or {}).get("total"),
                 "partial": bool(payload.get("partial")),
                 "results_count": len(results),
                 "top_titles": [result.get("title") for result in results[:3]],

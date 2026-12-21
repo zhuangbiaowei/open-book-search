@@ -421,6 +421,175 @@ async def test_dedupe_merges_duplicate_works_and_redirects(container, client):
 
 
 @pytest.mark.asyncio
+async def test_live_search_records_source_health_including_quota(container, client):
+    from obs_adapters.base import AdapterError
+
+    disable_live_network(container)
+    google = container.registry.get("googlebooks")
+    assert google is not None
+
+    async def quota_search(query):
+        raise AdapterError("rate limited: https://www.googleapis.com/books/v1/volumes", "googlebooks", 429)
+
+    google.search = quota_search  # type: ignore[method-assign]
+    response = await client.get("/api/v1/search", params={"q": "pride and prejudice"})
+    assert response.status_code == 200
+    assert "googlebooks" in response.json()["failed_sources"]
+
+    sources = {s["id"]: s for s in (await client.get("/api/v1/sources")).json()["sources"]}
+    assert sources["googlebooks"]["health"]["status"] == "quota"
+    assert "rate limited" in (sources["googlebooks"]["health"]["last_error"] or "")
+    assert sources["gutenberg"]["health"]["status"] == "ok"
+
+    async def ok_search(query):
+        return AdapterSearchResult(source_id="googlebooks", records=[])
+
+    google.search = ok_search  # type: ignore[method-assign]
+    await client.get("/api/v1/search", params={"q": "pride and prejudice"})
+    sources = {s["id"]: s for s in (await client.get("/api/v1/sources")).json()["sources"]}
+    assert sources["googlebooks"]["health"]["status"] == "ok"
+    assert sources["googlebooks"]["health"]["last_error"] is None
+
+
+@pytest.mark.asyncio
+async def test_pinyin_search_matches_chinese_titles_by_full_pinyin_and_initials(container, client):
+    disable_live_network(container)
+    record = AdapterRecord(
+        source_id="openlibrary",
+        source_record_id="OL_GSDG_PY",
+        title="國史大綱",
+        authors=["錢穆"],
+        language="chi",
+        published_year=1940,
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.METADATA_ONLY,
+                url="https://openlibrary.org/works/OL_GSDG_PY",
+            )
+        ],
+        metadata_license="cc0",
+        source_url="https://openlibrary.org/works/OL_GSDG_PY",
+    )
+    await container.ingest.ingest_records([record])
+
+    for pinyin_query in ("guo shi da gang", "guoshidagang", "gsdg"):
+        response = await client.get("/api/v1/search", params={"q": pinyin_query})
+        assert response.status_code == 200
+        payload = response.json()
+        assert [item["title"] for item in payload["results"]] == ["國史大綱"], pinyin_query
+
+    miss = await client.get("/api/v1/search", params={"q": "hongloumeng"})
+    assert miss.json()["results"] == []
+
+
+@pytest.mark.asyncio
+async def test_alias_table_merges_translations_and_matches_either_language(container, client):
+    disable_live_network(container)
+    english = AdapterRecord(
+        source_id="gutenberg",
+        source_record_id="34901",
+        title="On Liberty",
+        authors=["Mill, John Stuart"],
+        language="en",
+        published_year=1859,
+        formats=[Format.EPUB],
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.FREE_DOWNLOAD,
+                url="https://www.gutenberg.org/ebooks/34901.epub",
+                format=Format.EPUB,
+            )
+        ],
+        metadata_license="public_domain",
+    )
+    chinese = AdapterRecord(
+        source_id="openlibrary",
+        source_record_id="OL_LIBERTY_ZH",
+        title="论自由",
+        authors=["约翰·穆勒"],
+        language="zh",
+        published_year=2020,
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.METADATA_ONLY,
+                url="https://openlibrary.org/works/OL_LIBERTY_ZH",
+            )
+        ],
+        metadata_license="cc0",
+    )
+    results = await container.ingest.ingest_records([english, chinese])
+    assert results[0].work_id == results[1].work_id
+    assert results[1].created_work is False
+    assert results[1].decision_type == "auto_merge"
+
+    for query in ("论自由", "On Liberty", "群己权界论"):
+        response = await client.get("/api/v1/search", params={"q": query})
+        assert response.status_code == 200
+        items = response.json()["results"]
+        assert len(items) == 1, query
+        assert items[0]["source_ids"] == ["gutenberg", "openlibrary"]
+
+
+@pytest.mark.asyncio
+async def test_author_pinyin_and_alias_matching_across_scripts(container, client):
+    disable_live_network(container)
+    record_cn = AdapterRecord(
+        source_id="openlibrary",
+        source_record_id="OL_GSDG_CN",
+        title="國史大綱",
+        authors=["錢穆"],
+        language="chi",
+        published_year=1940,
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.METADATA_ONLY,
+                url="https://openlibrary.org/works/OL_GSDG_CN",
+            )
+        ],
+        metadata_license="cc0",
+    )
+    record_romanized = AdapterRecord(
+        source_id="openlibrary",
+        source_record_id="OL_GSDG_EN",
+        title="国史大纲",
+        authors=["Mu Qian"],
+        language="zh",
+        published_year=1956,
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.METADATA_ONLY,
+                url="https://openlibrary.org/works/OL_GSDG_EN",
+            )
+        ],
+        metadata_license="cc0",
+    )
+    results = await container.ingest.ingest_records([record_cn, record_romanized])
+    assert results[0].work_id == results[1].work_id
+    assert results[1].decision_type == "auto_merge"
+
+    # 作者别名（孙武 ↔ Sun Tzu）可用于作者检索
+    sun_tzu = AdapterRecord(
+        source_id="gutenberg",
+        source_record_id="sunzi",
+        title="The Art of War",
+        authors=["Sun Tzu"],
+        language="en",
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.FREE_DOWNLOAD,
+                url="https://www.gutenberg.org/ebooks/132.epub",
+            )
+        ],
+        metadata_license="public_domain",
+    )
+    await container.ingest.ingest_records([sun_tzu])
+    response = await client.get("/api/v1/search", params={"author": "孙武"})
+    assert response.status_code == 200
+    titles = [item["title"] for item in response.json()["results"]]
+    assert "The Art of War" in titles
+
+
+@pytest.mark.asyncio
 async def test_access_type_and_format_filters(container, client):
     disable_live_network(container)
     await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])
@@ -506,7 +675,10 @@ async def test_sources_endpoint_exposes_manifests_and_health(client):
     assert by_id["standardebooks"]["requires_auth"] is True
     assert by_id["shuge"]["kind"] == "chinese_classics"
     for source in payload["sources"]:
-        assert source["health"]["status"] in {"ok", "error", "unknown", "needs_auth", "syncing", "disabled"}
+        assert source["health"]["status"] in {
+            "ok", "error", "unknown", "needs_auth", "syncing", "disabled",
+            "timeout", "quota", "circuit_open",
+        }
         assert source["access_types"]
         assert source["rate_limit"]["requests_per_minute"] > 0
 

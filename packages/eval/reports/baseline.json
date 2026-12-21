@@ -1,0 +1,273 @@
+{
+  "total": 250,
+  "errors": 0,
+  "valid": 250,
+  "top1_hit_rate": 0.796,
+  "top5_hit_rate": 0.88,
+  "ndcg_at_10": 0.8166,
+  "mrr": 0.8299,
+  "partial_rate": 1.0,
+  "latency_ms": {
+    "p50": 1550.3,
+    "p95": 1646.9,
+    "max": 1782.3
+  },
+  "server_latency_ms": {
+    "p50": 1547.0,
+    "p95": 1644.1,
+    "max": 1779
+  },
+  "by_category": {
+    "author": {
+      "count": 30,
+      "top1_hit_rate": 0.4667,
+      "top5_hit_rate": 0.9,
+      "ndcg_at_10": 0.7202,
+      "mrr": 0.6316
+    },
+    "chinese": {
+      "count": 60,
+      "top1_hit_rate": 0.9,
+      "top5_hit_rate": 0.9,
+      "ndcg_at_10": 0.8997,
+      "mrr": 0.9
+    },
+    "isbn": {
+      "count": 10,
+      "top1_hit_rate": 0.0,
+      "top5_hit_rate": 0.0,
+      "ndcg_at_10": 0.0,
+      "mrr": 0.0
+    },
+    "keyword": {
+      "count": 40,
+      "top1_hit_rate": 0.975,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 0.8959,
+      "mrr": 0.9875
+    },
+    "natural": {
+      "count": 30,
+      "top1_hit_rate": 0.9333,
+      "top5_hit_rate": 0.9667,
+      "ndcg_at_10": 0.8694,
+      "mrr": 0.95
+    },
+    "pinyin": {
+      "count": 10,
+      "top1_hit_rate": 0.0,
+      "top5_hit_rate": 0.1,
+      "ndcg_at_10": 0.0387,
+      "mrr": 0.02
+    },
+    "title": {
+      "count": 40,
+      "top1_hit_rate": 1.0,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 1.0,
+      "mrr": 1.0
+    },
+    "year": {
+      "count": 30,
+      "top1_hit_rate": 0.8,
+      "top5_hit_rate": 0.9667,
+      "ndcg_at_10": 0.875,
+      "mrr": 0.8775
+    }
+  },
+  "failures": [
+    {
+      "id": "q097",
+      "category": "author",
+      "top_titles": [
+        "The  man who would be king",
+        "Kim",
+        "Poems"
+      ]
+    },
+    {
+      "id": "q100",
+      "category": "author",
+      "top_titles": [
+        "Tagebücher",
+        "Erzählungen und kleine Prosa",
+        "The Trial"
+      ]
+    },
+    {
+      "id": "q108",
+      "category": "author",
+      "top_titles": [
+        "The Adventures of Tom Sawyer",
+        "Tom Sawyer Abroad",
+        "Adventures of Tom Sawyer"
+      ]
+    },
+    {
+      "id": "q111",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q112",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q113",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q114",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q115",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q116",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q117",
+      "category": "isbn",
+      "top_titles": [
+        "__None__"
+      ]
+    },
+    {
+      "id": "q118",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q119",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q120",
+      "category": "isbn",
+      "top_titles": []
+    },
+    {
+      "id": "q149",
+      "category": "year",
+      "top_titles": [
+        "Don Quixote",
+        "Don Quixote",
+        "Miguel de Cervantes's Don Quixote"
+      ]
+    },
+    {
+      "id": "q153",
+      "category": "natural",
+      "top_titles": [
+        "Pride and Prejudice, a play founded on Jane Austen's novel",
+        "Sense and Sensibility Jane Austen",
+        "Sense and sensibility, Jane Austen"
+      ]
+    },
+    {
+      "id": "q202",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q206",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q210",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q214",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q216",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q218",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q242",
+      "category": "pinyin",
+      "top_titles": []
+    },
+    {
+      "id": "q243",
+      "category": "pinyin",
+      "top_titles": [
+        "Lunyu",
+        "Lunyu Mengzi",
+        "Gespräche : (Lunyu)"
+      ]
+    },
+    {
+      "id": "q244",
+      "category": "pinyin",
+      "top_titles": [
+        "An historical account of all the voyages round the world, performed by English navigators, vol. 4 of 4 : $b Including those lately undertaken by order of His present Majesty. The whole faithfully extracted from the journals of the voyagers",
+        "An historical account of all the voyages round the world, performed by English navigators, vol. 2 of 4 : $b Including those lately undertaken by order of His present Majesty. The whole faithfully extracted from the journals of the voyagers",
+        "An historical account of all the voyages round the world, performed by English navigators, vol. 3 of 4 : $b Including those lately undertaken by order of His present Majesty. The whole faithfully extracted from the journals of the voyagers"
+      ]
+    },
+    {
+      "id": "q245",
+      "category": "pinyin",
+      "top_titles": [
+        "Hongloumeng",
+        "Illness in the Hongloumeng",
+        "Hongloumeng qun fang tu pu"
+      ]
+    },
+    {
+      "id": "q246",
+      "category": "pinyin",
+      "top_titles": [
+        "HLM",
+        "La lune dans un HLM",
+        "HLM 5"
+      ]
+    },
+    {
+      "id": "q247",
+      "category": "pinyin",
+      "top_titles": []
+    },
+    {
+      "id": "q248",
+      "category": "pinyin",
+      "top_titles": []
+    },
+    {
+      "id": "q249",
+      "category": "pinyin",
+      "top_titles": []
+    },
+    {
+      "id": "q250",
+      "category": "pinyin",
+      "top_titles": [
+        "The GFL method for sizing solar energy space & water heating systems.",
+        "Test printing of newsprint in the GFL rotary test printing press",
+        "Resistance to picking in printing paper and paperboard, determined by the GFL tester"
+      ]
+    }
+  ],
+  "error_details": []
+}

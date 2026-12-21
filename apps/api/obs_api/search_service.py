@@ -6,19 +6,24 @@ import asyncio
 import hashlib
 import logging
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from obs_adapters.base import AdapterError
 from obs_adapters.registry import AdapterRegistry
+from obs_core.aliases import AliasTable
 from obs_core.models import AdapterRecord, ParsedQuery, Query
 from obs_core.planner import QueryPlanner
 from obs_core.rank import Ranker, RankingConfig, candidate_from_record
 from obs_core.resolver import ResolveConfig
 from obs_index.pg_index import PgSearchIndex
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from obs_api.ingest import IngestResult, IngestService
+from obs_api.models import Source
 from obs_api.repositories import load_work_candidates
 from obs_api.serializers import serialize_search_item
 from obs_api.settings import Settings
@@ -35,6 +40,20 @@ class FederationResult:
     records: list[AdapterRecord] = field(default_factory=list)
     failed_sources: list[str] = field(default_factory=list)
     per_source_ms: dict[str, int] = field(default_factory=dict)
+    # source_id -> (health_status, detail)：ok / timeout / quota / needs_auth / circuit_open / error
+    source_status: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+
+
+def classify_failure(error: str | None, status_code: int | None) -> str:
+    if status_code == 429 or (error and "rate limited" in error):
+        return "quota"
+    if status_code == 401:
+        return "needs_auth"
+    if error and "timeout" in error.lower():
+        return "timeout"
+    if error and "CircuitOpen" in error:
+        return "circuit_open"
+    return "error"
 
 
 class SearchService:
@@ -49,6 +68,7 @@ class SearchService:
         cache: Any = None,
         ranking_config: RankingConfig | None = None,
         resolve_config: ResolveConfig | None = None,
+        alias_table: AliasTable | None = None,
     ) -> None:
         self.settings = settings
         self.session_factory = session_factory
@@ -56,8 +76,9 @@ class SearchService:
         self.registry = registry
         self.ingest = ingest
         self.cache = cache
-        self.planner = QueryPlanner()
-        self.ranker = Ranker(ranking_config or RankingConfig())
+        self.aliases = alias_table
+        self.planner = QueryPlanner(alias_table)
+        self.ranker = Ranker(ranking_config or RankingConfig(), alias_table)
         self.resolve_config = resolve_config or ResolveConfig()
 
     # -- 入口 --------------------------------------------------------------
@@ -86,6 +107,7 @@ class SearchService:
         timings["index"] = index_ms
         federation, federation_ms = await federation_task
         timings["federation"] = federation_ms
+        await self._update_source_health(federation, plan.live_sources)
 
         ingest_started = time.perf_counter()
         ingested: list[IngestResult] = []
@@ -186,27 +208,35 @@ class SearchService:
         timeout_s = max(0.2, plan.budget_ms / 1000.0)
         adapter_query = parsed.to_adapter_query()
 
-        async def run(adapter: Any) -> tuple[str, Any, int, str | None]:
+        async def run(adapter: Any) -> tuple[str, Any, int, str | None, int | None]:
             source_started = time.perf_counter()
             try:
                 result = await asyncio.wait_for(adapter.search(adapter_query), timeout=timeout_s)
-                return adapter.source_id, result, _ms(source_started), None
+                return adapter.source_id, result, _ms(source_started), None, None
             except TimeoutError:
-                return adapter.source_id, None, _ms(source_started), "timeout"
+                return adapter.source_id, None, _ms(source_started), "timeout", None
             except AdapterError as exc:
-                return adapter.source_id, None, _ms(source_started), f"{type(exc).__name__}: {exc}"[:200]
+                return (
+                    adapter.source_id,
+                    None,
+                    _ms(source_started),
+                    f"{type(exc).__name__}: {exc}"[:200],
+                    exc.status_code,
+                )
             except Exception as exc:  # noqa: BLE001
                 logger.exception("adapter %s search failed", adapter.source_id)
-                return adapter.source_id, None, _ms(source_started), f"error:{type(exc).__name__}"
+                return adapter.source_id, None, _ms(source_started), f"error:{type(exc).__name__}", None
 
         outcomes = await asyncio.gather(*(run(adapter) for adapter in adapters))
         result = FederationResult()
-        for source_id, search_result, elapsed, error in outcomes:
+        for source_id, search_result, elapsed, error, status_code in outcomes:
             result.per_source_ms[source_id] = elapsed
             if error is not None or search_result is None:
                 result.failed_sources.append(source_id)
+                result.source_status[source_id] = (classify_failure(error, status_code), error)
                 logger.info("source %s failed: %s", source_id, error)
                 continue
+            result.source_status[source_id] = ("ok", None)
             accepted = 0
             for record in search_result.records:
                 if accepted >= self.settings.live_records_per_source:
@@ -219,6 +249,42 @@ class SearchService:
                 result.records.append(record)
                 accepted += 1
         return result, _ms(started)
+
+    async def _update_source_health(
+        self, federation: FederationResult, source_ids: Sequence[str]
+    ) -> None:
+        """把本次联邦结果写入 source 健康状态（ok / timeout / quota / needs_auth / circuit_open / error）。"""
+        if not source_ids or not federation.source_status:
+            return
+        try:
+            async with self.session_factory() as session:
+                rows = {
+                    row.id: row
+                    for row in (
+                        await session.execute(select(Source).where(Source.id.in_(list(source_ids))))
+                    ).scalars().all()
+                }
+                now = datetime.now(UTC)
+                changed = False
+                for source_id in source_ids:
+                    status, detail = federation.source_status.get(source_id, (None, None))
+                    if status is None:
+                        continue
+                    row = rows.get(source_id)
+                    if row is None:
+                        continue
+                    stale = row.last_health_at is None or (now - row.last_health_at) > timedelta(minutes=10)
+                    same_error = (row.last_error or None) == ((detail or "")[:2000] or None)
+                    if row.health_status == status and same_error and not stale:
+                        continue
+                    row.health_status = status
+                    row.last_health_at = now
+                    row.last_error = (detail or "")[:2000] or None
+                    changed = True
+                if changed:
+                    await session.commit()
+        except Exception:  # noqa: BLE001 - 健康记录失败不影响搜索
+            logger.exception("failed to record source health")
 
     @staticmethod
     def _mark_matched_edition(candidates: list[Any], parsed: ParsedQuery) -> None:

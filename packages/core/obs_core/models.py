@@ -328,6 +328,8 @@ class Query:
 class ParsedQuery:
     raw_text: str = ""
     terms: list[str] = field(default_factory=list)
+    # 标题查询的别名/译名变体（含原文，由 QueryPlanner 依据 config/aliases.yaml 展开）
+    title_variants: list[str] = field(default_factory=list)
     title: str | None = None
     author: str | None = None
     isbn13: str | None = None

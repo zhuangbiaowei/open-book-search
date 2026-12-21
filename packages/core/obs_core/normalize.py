@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Any
 
 from obs_core.models import AdapterRecord, Format
-from obs_core.zh import to_simplified
+from obs_core.zh import to_pinyin, to_simplified
 
 _CJK_RE = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]"
@@ -293,31 +294,71 @@ def title_similarity(left: str | None, right: str | None) -> float:
     return round(0.6 * coverage + 0.4 * jac, 4)
 
 
-def author_similarity(list_a: list[str], list_b: list[str]) -> float:
-    """作者集合相似度：任一作者归一后相等或 token 高重合即认为匹配。"""
+def author_similarity(
+    list_a: list[str],
+    list_b: list[str],
+    alias_table: Any | None = None,
+) -> float:
+    """作者集合相似度（0..1）。
+
+    匹配来源（任一命中即认为匹配）：
+    1. 归一后相等，或经别名表（config/aliases.yaml）命中同一作者（如 孙武 ↔ Sun Tzu）；
+    2. token 集合/拼音 token 集合一致（如 "Mu Qian" ↔ 錢穆，拼音均为 qian mu）；
+    3. 部分 token 重合（≥2 个 token 或覆盖率 ≥0.5）。
+    """
+
+    def variants(raw: str) -> list[str]:
+        norm = normalize_author(raw)
+        if not norm:
+            return []
+        result = [norm]
+        if alias_table is not None and hasattr(alias_table, "expand_author"):
+            for variant in alias_table.expand_author(raw):
+                normalized = normalize_author(variant)
+                if normalized and normalized not in result:
+                    result.append(normalized)
+        return result
+
+    def pinyin_tokens(raw: str) -> set[str]:
+        return {token for token in to_pinyin(raw).split(" ") if token}
+
     if not list_a or not list_b:
         return 0.0
+
     best = 0.0
     for raw_a in list_a:
-        na = normalize_author(raw_a)
-        ta = set(author_tokens(raw_a))
-        if not na:
+        variants_a = variants(raw_a)
+        if not variants_a:
             continue
+        tokens_a = set(author_tokens(raw_a))
+        pinyin_a = pinyin_tokens(raw_a)
         for raw_b in list_b:
-            nb = normalize_author(raw_b)
-            if not nb:
+            variants_b = variants(raw_b)
+            if not variants_b:
                 continue
-            if na == nb:
+            tokens_b = set(author_tokens(raw_b))
+            pinyin_b = pinyin_tokens(raw_b)
+
+            if set(variants_a) & set(variants_b):
                 best = 1.0
                 break
-            tb = set(author_tokens(raw_b))
-            if ta and tb:
-                inter = len(ta & tb)
+            # 拼音 token 集合一致（罗马拼音姓名，顺序不敏感：Mu Qian ↔ 錢穆）
+            if pinyin_a and pinyin_b and pinyin_a == pinyin_b:
+                best = 1.0
+                break
+            # 部分拼音重合（如只写了姓）
+            if pinyin_a and pinyin_b:
+                inter_py = len(pinyin_a & pinyin_b)
+                if inter_py:
+                    score_py = inter_py / max(len(pinyin_a), len(pinyin_b))
+                    if score_py >= 0.5:
+                        best = max(best, 0.5 + 0.5 * score_py)
+
+            if tokens_a and tokens_b:
+                inter = len(tokens_a & tokens_b)
                 if inter == 0:
                     continue
-                # 处理"Jane Austen" vs "Austen, Jane"：token 集合相同或包含
-                score = inter / max(len(ta), len(tb))
-                # 姓氏+名字都匹配才算高置信
+                score = inter / max(len(tokens_a), len(tokens_b))
                 if inter >= 2 or score >= 0.5:
                     best = max(best, min(1.0, 0.5 + 0.5 * score))
         if best >= 1.0:

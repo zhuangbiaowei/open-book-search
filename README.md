@@ -18,6 +18,7 @@
 | [docs/adr/](docs/adr/) | 架构决策记录（ADR-0001 ~ 0006） |
 | [docs/phase1-status.md](docs/phase1-status.md) | Phase 1（MVP）完成情况与验收证据 |
 | [后续开发计划.md](后续开发计划.md) | Phase 1 收尾清单、Phase 2 详细计划（M6—M9 + 中文匹配提前）与 Phase 3 预览 |
+| [docs/deploy.md](docs/deploy.md) | Docker Compose / 本地进程部署、升级回滚、运维检查清单与验收记录 |
 
 ## 快速开始（Docker Compose）
 
@@ -84,6 +85,8 @@ uv run arq obs_api.worker.WorkerSettings
 | `uv run obs probe --limit 200` | 探测获取入口可用性，更新状态与重新索引 |
 | `uv run obs index rebuild` | 由数据库重建搜索索引（并清理孤儿文档） |
 | `uv run obs works dedupe [--dry-run]` | 合并历史遗留的重复著作（写入重定向、重建索引） |
+| `uv run obs connector new <id>` / `lint` / `test` | Connector SDK：生成连接器脚手架 / 校验 manifest 与能力声明 / 运行契约测试 |
+| `./scripts/run-e2e.sh` | 用独立数据库 `obs_e2e` 与确定性种子数据运行 6 条 Playwright E2E（不访问外网） |
 | `uv run obs sources list` | 查看数据源清单与健康状态 |
 | `uv run pytest tests/unit tests/adapters -q` | 单元测试 + 连接器契约测试（离线） |
 | `OBS_TEST_DATABASE_URL=... uv run pytest tests/integration -q` | 集成测试（需 PostgreSQL） |
@@ -138,7 +141,7 @@ open-book-search/
 │  ├─ adapters/                连接器基类、限流/熔断、8 个内置连接器
 │  ├─ index/                   SearchIndex 端口 + PostgreSQL FTS/trgm 实现
 │  └─ eval/                    评测题库生成器、指标、回归 CLI、归并评测
-├─ config/                     sources.yaml / ranking.yaml / resolve.yaml
+├─ config/                     sources.yaml / ranking.yaml / resolve.yaml / aliases.yaml（译名与作者别名表）
 ├─ deploy/                     docker-compose.yml、Dockerfile.api、Dockerfile.web
 ├─ docs/                       ADR、数据源核查记录、连接器指南、Phase 1 验收记录
 ├─ tests/                      unit / adapters（离线回放）/ integration（PostgreSQL）
@@ -167,12 +170,13 @@ open-book-search/
 # 1) 归并准确率（离线，不需要运行服务）：目标 ≥95%
 uv run python -m obs_eval dedup --pairs packages/eval/dedup_pairs.jsonl --config config/resolve.yaml
 
-# 2) 搜索质量（对运行中的 API；题库 200 道：title 40 / keyword 40 / author 30 / isbn 10 / year 30 / natural 30 / chinese 20）
+# 2) 搜索质量（对运行中的 API；题库 250 道：title 40 / keyword 40 / author 30 / isbn 10 / year 30 / natural 30 / chinese 60 / pinyin 10）
 uv run python -m obs_eval run --api http://localhost:8000 \
   --queries packages/eval/queries/seed.jsonl --out /tmp/eval-report.json
 ```
 
-报告包含 `top1_hit_rate`、`top5_hit_rate`、`ndcg_at_10`、`mrr`、`p95` 延迟、`partial_rate` 与按类别拆分的指标和失败清单。
+报告包含 `top1_hit_rate`、`top5_hit_rate`、`ndcg_at_10`、`mrr`、`p95` 延迟（客户端与服务端）、`partial_rate` 与按类别拆分的指标和失败清单。
+已归档的报告见 `packages/eval/reports/`（`baseline.json` 与 M9′ 后的 `after-m9.json`）。
 指标目标见 `产品规划.md` 第十章与 `开发计划.md` §九。
 
 ## 测试

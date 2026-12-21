@@ -12,6 +12,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from obs_core.aliases import EMPTY_ALIASES, AliasTable
 from obs_core.models import (
     AccessStatus,
     AccessType,
@@ -29,6 +30,7 @@ from obs_core.normalize import (
     token_overlap,
     tokenize,
 )
+from obs_core.zh import pinyin_similarity
 
 _ACCESS_BASE: dict[AccessType, float] = {
     AccessType.FREE_DOWNLOAD: 1.0,
@@ -143,8 +145,11 @@ class RankedCandidate:
 
 
 class Ranker:
-    def __init__(self, config: RankingConfig | None = None) -> None:
+    def __init__(
+        self, config: RankingConfig | None = None, alias_table: AliasTable | None = None
+    ) -> None:
         self.config = config or RankingConfig()
+        self.aliases = alias_table or EMPTY_ALIASES
 
     # -- 过滤 --------------------------------------------------------------
 
@@ -182,30 +187,51 @@ class Ranker:
         query = parsed.title or parsed.raw_text
         if not query:
             return None
-        sim = title_similarity(query, candidate.title)
+        queries = [query]
+        for variant in parsed.title_variants:
+            if variant not in queries:
+                queries.append(variant)
+        targets = [candidate.title]
         if candidate.original_title:
-            sim = max(sim, title_similarity(query, candidate.original_title))
-        return sim
+            targets.append(candidate.original_title)
+        best = 0.0
+        for variant in queries:
+            for target in targets:
+                if not target:
+                    continue
+                best = max(
+                    best,
+                    title_similarity(variant, target),
+                    pinyin_similarity(variant, target),
+                )
+        return best
 
     def _author_match(self, candidate: WorkCandidate, parsed: ParsedQuery) -> float | None:
         if not candidate.authors:
             return None
         if parsed.author:
-            return author_similarity(split_authors(parsed.author) or [parsed.author], candidate.authors)
+            return author_similarity(
+                split_authors(parsed.author) or [parsed.author],
+                candidate.authors,
+                self.aliases,
+            )
         if not parsed.terms:
             return None
         q_tokens = set(parsed.terms)
         best = 0.0
+        raw_text = parsed.raw_text or parsed.title or ""
         for author in candidate.authors:
             tokens = set(author_tokens(author))
-            if not tokens:
-                continue
-            if tokens <= q_tokens:
-                best = max(best, 1.0)
-            else:
-                hit = len(tokens & q_tokens)
-                if hit:
-                    best = max(best, 0.4 + 0.6 * hit / len(tokens))
+            if tokens:
+                if tokens <= q_tokens:
+                    best = max(best, 1.0)
+                else:
+                    hit = len(tokens & q_tokens)
+                    if hit:
+                        best = max(best, 0.4 + 0.6 * hit / len(tokens))
+            # 拼音/别名匹配（如 "mu qian" ↔ 钱穆，"sun tzu" ↔ 孙武）
+            if raw_text:
+                best = max(best, author_similarity([raw_text], [author], self.aliases))
         return best
 
     def _subject_match(self, candidate: WorkCandidate, parsed: ParsedQuery) -> float | None:

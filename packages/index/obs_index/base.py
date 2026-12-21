@@ -27,6 +27,9 @@ class WorkDoc:
     formats: list[str] = field(default_factory=list)
     access_summary: dict[str, int] = field(default_factory=dict)
     search_text: str = ""
+    # 拼音检索：紧凑全拼（guoshidagang）与首字母（gsdg）
+    pinyin_full: str = ""
+    pinyin_initials: str = ""
 
 
 class IndexPort(Protocol):
