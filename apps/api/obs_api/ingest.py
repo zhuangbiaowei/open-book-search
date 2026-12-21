@@ -19,6 +19,8 @@ from typing import Any
 
 from obs_core.aliases import AliasTable
 from obs_core.models import (
+    AccessType,
+    AdapterAccessPoint,
     AdapterManifest,
     AdapterRecord,
     Format,
@@ -102,6 +104,61 @@ def _record_to_json(record: AdapterRecord) -> dict[str, Any]:
     }
     payload["_hash"] = _content_hash(record, payload)
     return payload
+
+
+def _safe_format(value: Any) -> Format:
+    try:
+        return Format(str(value))
+    except ValueError:
+        return Format.UNKNOWN
+
+
+def record_from_json(payload: dict[str, Any]) -> AdapterRecord:
+    """把 `_record_to_json` 持久化的记录 JSON 还原为 AdapterRecord（复核队列使用）。"""
+    access_points: list[AdapterAccessPoint] = []
+    for point in payload.get("access_points") or []:
+        if not isinstance(point, dict):
+            continue
+        try:
+            access_type = AccessType(str(point.get("access_type")))
+        except ValueError:
+            continue
+        access_points.append(
+            AdapterAccessPoint(
+                access_type=access_type,
+                url=str(point.get("url") or ""),
+                format=_safe_format(point.get("format")),
+                price=point.get("price"),
+                currency=point.get("currency"),
+                region=point.get("region"),
+                requires_auth=bool(point.get("requires_auth")),
+                drm_free=point.get("drm_free"),
+            )
+        )
+    return AdapterRecord(
+        source_id=str(payload.get("source_id") or ""),
+        source_record_id=str(payload.get("source_record_id") or ""),
+        title=str(payload.get("title") or ""),
+        authors=list(payload.get("authors") or []),
+        original_title=payload.get("original_title"),
+        translators=list(payload.get("translators") or []),
+        language=payload.get("language"),
+        publisher=payload.get("publisher"),
+        published_year=payload.get("published_year"),
+        isbn10=payload.get("isbn10"),
+        isbn13=payload.get("isbn13"),
+        doi=payload.get("doi"),
+        oclc=payload.get("oclc"),
+        subjects=list(payload.get("subjects") or []),
+        description=payload.get("description"),
+        cover_url=payload.get("cover_url"),
+        toc=list(payload.get("toc") or []),
+        formats=[_safe_format(item) for item in payload.get("formats") or []],
+        access_points=access_points,
+        metadata_license=payload.get("metadata_license"),
+        source_url=payload.get("source_url"),
+        extra=dict(payload.get("extra") or {}),
+    )
 
 
 def _identifier_pairs(record: AdapterRecord) -> list[tuple[str, str]]:
@@ -288,6 +345,21 @@ class IngestService:
         )
 
         # 3) 新 Edition / Resource / AccessPoints / 标识符
+        edition, resource = await self._create_edition_resource(session, work, record)
+
+        return IngestResult(
+            work_id=work.id,
+            edition_id=edition.id,
+            resource_id=resource.id,
+            record=record,
+            decision_type=decision.type.value,
+            created_work=created_work,
+        )
+
+    async def _create_edition_resource(
+        self, session: AsyncSession, work: Work, record: AdapterRecord
+    ) -> tuple[Edition, Resource]:
+        """在指定 Work 下创建 Edition / Resource / AccessPoints / 标识符，并合并 Work 字段。"""
         edition = Edition(
             id=new_ulid(),
             work_id=work.id,
@@ -331,14 +403,58 @@ class IngestService:
         await self._ensure_work_identifiers(session, work, record)
         self._merge_work_fields(work, record)
         await session.flush()
+        return edition, resource
 
+    async def attach_record_to_work(
+        self, record: AdapterRecord, work_id: str, actor: str = "review"
+    ) -> IngestResult:
+        """把一条记录强制挂到指定 Work 下（复核队列人工确认合并时使用）。"""
+        normalized = normalize_record(record)
+        async with self.session_factory() as session:
+            work = await session.get(Work, work_id)
+            if work is None:
+                raise ValueError(f"work not found: {work_id}")
+            existing = (
+                await session.execute(
+                    select(Resource).where(
+                        Resource.source_id == normalized.source_id,
+                        Resource.source_record_id == normalized.source_record_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                return IngestResult(
+                    work_id=work.id,
+                    edition_id=existing.edition_id,
+                    resource_id=existing.id,
+                    record=normalized,
+                    decision_type="existing_resource",
+                    created_work=False,
+                )
+            edition, resource = await self._create_edition_resource(session, work, normalized)
+            session.add(
+                EditLog(
+                    id=new_ulid(),
+                    entity_type="work",
+                    entity_id=work.id,
+                    action="work_merged_by_review",
+                    diff={
+                        "source_id": normalized.source_id,
+                        "source_record_id": normalized.source_record_id,
+                        "edition_id": edition.id,
+                    },
+                    actor=actor,
+                )
+            )
+            await session.commit()
+        await self.reindex_works([work.id])
         return IngestResult(
             work_id=work.id,
             edition_id=edition.id,
             resource_id=resource.id,
-            record=record,
-            decision_type=decision.type.value,
-            created_work=created_work,
+            record=normalized,
+            decision_type="review_approved",
+            created_work=False,
         )
 
     # -- 字段维护 ----------------------------------------------------------

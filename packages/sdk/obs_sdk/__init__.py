@@ -35,6 +35,12 @@ from obs_core.models import (
     SyncBatch,
 )
 
+from obs_sdk.registry import (
+    RegistryError,
+    load_registry,
+    registry_entries,
+    verify_registry,
+)
 from obs_sdk.scaffold import connector_files, create_connector, load_adapter_module
 from obs_sdk.testing import (
     manifest_issues,
@@ -72,6 +78,10 @@ __all__ = [
     "create_connector",
     "load_adapter_module",
     "load_source_configs",
+    "load_registry",
+    "registry_entries",
+    "verify_registry",
+    "RegistryError",
     "manifest_issues",
     "record_contract_issues",
     "validate_adapter",

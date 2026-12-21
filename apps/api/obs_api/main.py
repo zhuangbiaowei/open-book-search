@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
 import uuid
@@ -17,7 +19,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from obs_api.container import Container
 from obs_api.errors import OBSException
-from obs_api.routers import feedback, health, search, sources, works
+from obs_api.routers import admin, feedback, health, search, sources, works
+from obs_api.routers import metrics as metrics_router
 from obs_api.settings import Settings
 
 logger = logging.getLogger("obs_api")
@@ -78,13 +81,37 @@ def create_app(container: Container | None = None, settings: Settings | None = N
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        await application.state.container.startup()
+        app_container: Container = application.state.container
+        await app_container.startup()
         try:
-            await application.state.container.ensure_sources()
+            await app_container.ensure_sources()
         except Exception:  # noqa: BLE001 - 数据库未就绪时不阻断进程启动（health 会报 degraded）
             logger.exception("ensure_sources failed at startup")
-        yield
-        await application.state.container.shutdown()
+
+        async def _watch_config() -> None:
+            interval = settings.config_watch_interval_seconds
+            if interval <= 0:
+                return
+            mtimes = app_container.config_mtimes()
+            while True:
+                await asyncio.sleep(interval)
+                current = app_container.config_mtimes()
+                if current != mtimes:
+                    mtimes = current
+                    try:
+                        summary = await app_container.reload_config()
+                        logger.info("config reloaded by watcher: %s", summary.get("reloaded_at"))
+                    except Exception:  # noqa: BLE001
+                        logger.exception("config reload failed")
+
+        watcher = asyncio.create_task(_watch_config())
+        try:
+            yield
+        finally:
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await watcher
+            await app_container.shutdown()
 
     app = FastAPI(
         title="OpenBookSearch API",
@@ -96,6 +123,7 @@ def create_app(container: Container | None = None, settings: Settings | None = N
         redoc_url=None,
     )
     app.state.container = container
+    app.state.settings = settings
     app.state.ip_windows = {}
 
     app.add_middleware(
@@ -115,7 +143,7 @@ def create_app(container: Container | None = None, settings: Settings | None = N
         path = request.url.path
         if (
             settings.mode == "public"
-            and path.startswith("/api/v1/")
+            and (path.startswith("/api/v1/") or path == "/metrics")
             and path not in ("/api/v1/health",)
         ):
             guard = _public_guard(request, settings)
@@ -176,6 +204,8 @@ def create_app(container: Container | None = None, settings: Settings | None = N
     app.include_router(sources.router)
     app.include_router(feedback.router)
     app.include_router(health.router)
+    app.include_router(admin.router)
+    app.include_router(metrics_router.router)
 
     @app.get("/", include_in_schema=False)
     async def root() -> dict[str, Any]:

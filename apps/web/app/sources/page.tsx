@@ -65,6 +65,11 @@ export default async function SourcesPage() {
                   <span className="text-xs text-stone-400">
                     {source.enabled ? "已启用" : "已停用"} · 最近检查 {formatDate(source.health.last_health_at)}
                   </span>
+                  {source.sync && (
+                    <span className="text-xs text-stone-400">
+                      同步状态 {source.sync.status} · 最近同步 {formatDate(source.sync.checkpoint_at)}
+                    </span>
+                  )}
                 </div>
               </div>
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from obs_adapters.config import load_source_configs
@@ -30,6 +31,7 @@ from obs_api.db import make_engine, make_session_factory
 from obs_api.feedback_service import FeedbackService
 from obs_api.indexing import rebuild_index
 from obs_api.ingest import IngestService
+from obs_api.metrics import Metrics
 from obs_api.resilience import RedisCircuitBreaker, RedisRateLimiter
 from obs_api.search_service import SearchService
 from obs_api.settings import Settings
@@ -60,6 +62,23 @@ class Container:
         self.resolve_config: ResolveConfig | None = None
         self.alias_table: AliasTable | None = None
         self.started = False
+        self.metrics = Metrics()
+        self._describe_metrics()
+
+    def _describe_metrics(self) -> None:
+        m = self.metrics
+        m.describe("obs_search_requests_total", "Search requests by outcome/partial", "counter")
+        m.describe("obs_search_cache_hits_total", "Search responses served from cache", "counter")
+        m.describe("obs_search_duration_seconds", "Search duration by stage (parse/index/federation/...)", "histogram")
+        m.describe("obs_source_requests_total", "Live source requests by outcome", "counter")
+        m.describe("obs_source_duration_seconds", "Live source latency per source", "histogram")
+        m.describe("obs_availability_checks_total", "Availability probe results by status", "counter")
+        m.describe("obs_index_docs_total", "Indexed work documents", "gauge")
+        m.describe("obs_source_health", "Source health status (1 = current status)", "gauge")
+        m.describe("obs_source_circuit_state", "Source circuit breaker state (1 = open)", "gauge")
+        m.describe("obs_sync_lag_seconds", "Seconds since last sync checkpoint", "gauge")
+        m.describe("obs_access_points_total", "Access points by status", "gauge")
+        m.describe("obs_index_rebuild_duration_seconds", "Index rebuild duration", "histogram")
 
     async def startup(self) -> None:
         if self.started:
@@ -95,6 +114,7 @@ class Container:
             self.cache = InMemoryCache()
 
         configs = load_source_configs(settings.sources_config_path)
+        self._limiter = limiter
         self.registry = load_builtin_adapters(configs, limiter=limiter, breaker=breaker)
         load_entry_point_adapters(self.registry, configs, limiter=limiter, breaker=breaker)
 
@@ -121,6 +141,7 @@ class Container:
             ranking_config=self.ranking_config,
             resolve_config=self.resolve_config,
             alias_table=self.alias_table,
+            metrics=self.metrics,
         )
         self.work_service = WorkService(self.session_factory)
         self.source_service = SourceService(self.session_factory, self.registry)
@@ -130,6 +151,7 @@ class Container:
             self.registry,
             ingest=self.ingest,
             stale_hours=settings.availability_stale_hours,
+            metrics=self.metrics,
         )
         self.feedback_service = FeedbackService(
             self.session_factory, self.registry, settings
@@ -150,9 +172,182 @@ class Container:
         if self.source_service is not None:
             await self.source_service.ensure_registered()
 
+    def config_mtimes(self) -> dict[str, float]:
+        paths = (
+            self.settings.sources_config_path,
+            self.settings.ranking_config_path,
+            self.settings.resolve_config_path,
+            self.settings.aliases_config_path,
+        )
+        return {str(path): path.stat().st_mtime if path.exists() else 0.0 for path in paths}
+
+    async def reload_config(self) -> dict[str, Any]:
+        """热加载配置（不重启）：sources.yaml / ranking.yaml / resolve.yaml / aliases.yaml。
+
+        - 数据源：更新 enabled / timeout_ms / rate_limit / options / base_url / 凭据引用，并重配限流器；
+        - 排序与归并参数：替换 SearchService/Ranker/IngestService 使用的配置对象；
+        - 别名表：替换 planner / ranker / ingest 的别名表引用。
+        """
+        from obs_api.repositories import ensure_sources
+
+        settings = self.settings
+        source_changes: dict[str, bool] = {}
+        configs = load_source_configs(settings.sources_config_path)
+        limiter = getattr(self, "_limiter", None)
+        if self.registry is None:
+            raise RuntimeError("container not started")
+        # 发现新安装的第三方连接器（entry point 组 obs.adapters；已注册的 id 会跳过）
+        try:
+            load_entry_point_adapters(
+                self.registry, configs, limiter=limiter, breaker=getattr(self, "_breaker", None)
+            )
+        except Exception:  # noqa: BLE001 - 单个连接器加载失败不影响整体重载
+            logger.exception("entry point adapter discovery failed during reload")
+        for adapter in self.registry.all():
+            new = configs.get(adapter.source_id)
+            if new is None:
+                continue
+            old_enabled = adapter.config.enabled
+            adapter.config.enabled = new.enabled
+            source_changes[adapter.source_id] = new.enabled
+            if new.timeout_ms:
+                adapter.config.timeout_ms = new.timeout_ms
+                adapter._timeout_s = new.timeout_ms / 1000.0
+            if new.rate_limit_rpm:
+                adapter.config.rate_limit_rpm = new.rate_limit_rpm
+            if new.burst:
+                adapter.config.burst = new.burst
+            adapter.config.options = dict(new.options)
+            adapter.config.base_url = new.base_url
+            adapter.config.api_key = new.api_key
+            adapter.config.username = new.username
+            adapter.config.password = new.password
+            if limiter is not None and hasattr(limiter, "configure"):
+                limiter.configure(
+                    adapter.source_id,
+                    adapter.config.rate_limit_rpm or adapter.manifest.rate_limit.requests_per_minute,
+                    adapter.config.burst or adapter.manifest.rate_limit.burst,
+                )
+            logger.info(
+                "reload source %s: enabled %s -> %s", adapter.source_id, old_enabled, adapter.config.enabled
+            )
+
+        self.ranking_config = load_ranking_config(settings.ranking_config_path)
+        self.resolve_config = load_resolve_config(settings.resolve_config_path)
+        self.alias_table = load_alias_table(settings.aliases_config_path)
+        if self.search_service is not None:
+            self.search_service.ranker.config = self.ranking_config
+            self.search_service.ranker.aliases = self.alias_table
+            self.search_service.planner.aliases = self.alias_table
+            self.search_service.aliases = self.alias_table
+            self.search_service.resolve_config = self.resolve_config
+        if self.ingest is not None:
+            self.ingest.resolve_config = self.resolve_config
+            self.ingest.alias_table = self.alias_table
+        if self.registry is not None:
+            try:
+                async with self.session_factory() as session:
+                    await ensure_sources(session, self.registry.manifests())
+                    await session.commit()
+            except Exception:  # noqa: BLE001 - 数据库不可用时仍允许内存配置重载
+                logger.exception("ensure_sources failed during reload")
+        return {
+            "reloaded_at": datetime.now(UTC).isoformat(),
+            "sources": source_changes,
+            "ranking_version": self.ranking_config.config_version,
+            "min_title_match": self.ranking_config.min_title_match,
+            "resolve_merge_threshold": self.resolve_config.merge_threshold,
+            "alias_groups": {
+                "titles": len(self.alias_table.titles.groups),
+                "authors": len(self.alias_table.authors.groups),
+            },
+        }
+
     async def rebuild_index(self) -> dict[str, int]:
         assert self.index is not None
-        return await rebuild_index(self.session_factory, self.index, self.alias_table)
+        import time as _time
+
+        started = _time.perf_counter()
+        stats = await rebuild_index(self.session_factory, self.index, self.alias_table)
+        self.metrics.observe_histogram(
+            "obs_index_rebuild_duration_seconds", _time.perf_counter() - started
+        )
+        self.metrics.set_gauge("obs_index_docs_total", float(stats.get("works", 0)))
+        return stats
+
+    async def metrics_text(self) -> str:
+        """采集数据库/熔断器当前状态到指标并渲染为 Prometheus 文本。"""
+        import time as _time
+
+        from sqlalchemy import text as sql_text
+
+        metrics = self.metrics
+        try:
+            async with self.session_factory() as session:
+                docs = (await session.execute(sql_text("SELECT count(*) FROM index_doc"))).scalar_one()
+                metrics.set_gauge("obs_index_docs_total", float(docs))
+
+                source_rows = (
+                    await session.execute(sql_text("SELECT id, health_status FROM source"))
+                ).all()
+                seen_sources = getattr(self, "_metric_source_status", {})
+                current_sources: dict[str, str] = {}
+                for source_id, status in source_rows:
+                    current_sources[str(source_id)] = str(status)
+                    if seen_sources.get(str(source_id)) not in (None, str(status)):
+                        metrics.set_gauge(
+                            "obs_source_health",
+                            0.0,
+                            {"source_id": str(source_id), "status": seen_sources[str(source_id)]},
+                        )
+                    metrics.set_gauge(
+                        "obs_source_health", 1.0, {"source_id": str(source_id), "status": str(status)}
+                    )
+                self._metric_source_status = current_sources
+
+                ap_rows = (
+                    await session.execute(
+                        sql_text("SELECT status, count(*) FROM access_point GROUP BY status")
+                    )
+                ).all()
+                seen_ap: set[str] = getattr(self, "_metric_ap_statuses", set())
+                current_ap = {str(status) for status, _ in ap_rows}
+                for stale_status in seen_ap - current_ap:
+                    metrics.set_gauge("obs_access_points_total", 0.0, {"status": stale_status})
+                for status, count in ap_rows:
+                    metrics.set_gauge("obs_access_points_total", float(count), {"status": str(status)})
+                self._metric_ap_statuses = current_ap
+
+                sync_rows = (
+                    await session.execute(sql_text("SELECT source_id, checkpoint_at FROM sync_state"))
+                ).all()
+                now = datetime.now(UTC)
+                for source_id, checkpoint_at in sync_rows:
+                    if checkpoint_at is None:
+                        continue
+                    lag = max(0.0, (now - checkpoint_at).total_seconds())
+                    metrics.set_gauge("obs_sync_lag_seconds", lag, {"source_id": str(source_id)})
+        except Exception:  # noqa: BLE001 - 指标采集失败不应影响 /metrics 响应
+            logger.exception("failed to collect database metrics")
+
+        # 熔断状态（内存熔断器 / Redis 熔断键）
+        if self.registry is not None:
+            for adapter in self.registry.all():
+                breaker = adapter.breaker
+                state_open = False
+                if breaker is not None:
+                    try:
+                        if hasattr(breaker, "state"):
+                            state_open = breaker.state(adapter.source_id) == "open"
+                        elif self.redis is not None:
+                            open_until = await self.redis.get(f"obs:cb:{adapter.source_id}:open_until")
+                            state_open = bool(open_until and float(open_until) > _time.time())
+                    except Exception:  # noqa: BLE001
+                        state_open = False
+                metrics.set_gauge(
+                    "obs_source_circuit_state", 1.0 if state_open else 0.0, {"source_id": adapter.source_id}
+                )
+        return metrics.render()
 
     async def health(self) -> dict[str, Any]:
         checks: dict[str, Any] = {}

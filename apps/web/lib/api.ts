@@ -152,6 +152,12 @@ export interface SourceOut {
   version: string;
   enabled: boolean;
   health: { status: string; last_health_at: string | null; last_error: string | null };
+  sync: {
+    status: string;
+    cursor: string | null;
+    checkpoint_at: string | null;
+    last_error: string | null;
+  } | null;
 }
 
 export interface SourcesResponse {

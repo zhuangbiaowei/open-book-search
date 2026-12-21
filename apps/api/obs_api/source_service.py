@@ -6,8 +6,10 @@ from datetime import datetime
 from typing import Any
 
 from obs_adapters.registry import AdapterRegistry
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from obs_api.models import SyncState
 from obs_api.repositories import ensure_sources, source_rows
 
 
@@ -34,6 +36,10 @@ class SourceService:
             await ensure_sources(session, self.registry.manifests())
             await session.commit()
             rows = await source_rows(session)
+            sync_rows = {
+                row.source_id: row
+                for row in (await session.execute(select(SyncState))).scalars().all()
+            }
 
         result: list[dict[str, Any]] = []
         for adapter in self.registry.all():
@@ -65,6 +71,16 @@ class SourceService:
                         "last_health_at": _iso(row.last_health_at) if row else None,
                         "last_error": row.last_error if row else None,
                     },
+                    "sync": (
+                        {
+                            "status": sync_row.status,
+                            "cursor": sync_row.cursor,
+                            "checkpoint_at": _iso(sync_row.checkpoint_at),
+                            "last_error": sync_row.last_error,
+                        }
+                        if (sync_row := sync_rows.get(manifest.id)) is not None
+                        else None
+                    ),
                 }
             )
         return result

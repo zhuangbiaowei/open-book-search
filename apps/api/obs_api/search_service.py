@@ -69,6 +69,7 @@ class SearchService:
         ranking_config: RankingConfig | None = None,
         resolve_config: ResolveConfig | None = None,
         alias_table: AliasTable | None = None,
+        metrics: Any = None,
     ) -> None:
         self.settings = settings
         self.session_factory = session_factory
@@ -80,6 +81,7 @@ class SearchService:
         self.planner = QueryPlanner(alias_table)
         self.ranker = Ranker(ranking_config or RankingConfig(), alias_table)
         self.resolve_config = resolve_config or ResolveConfig()
+        self.metrics = metrics
 
     # -- 入口 --------------------------------------------------------------
 
@@ -98,6 +100,8 @@ class SearchService:
             if isinstance(cached, dict):
                 cached_response = dict(cached)
                 cached_response["cache"] = "hit"
+                if self.metrics is not None:
+                    self.metrics.inc_counter("obs_search_cache_hits_total")
                 return cached_response
 
         index_task = asyncio.create_task(self._index_search(parsed))
@@ -167,6 +171,15 @@ class SearchService:
         if plan.live_sources:
             response["queried_sources"] = list(plan.live_sources)
 
+        if self.metrics is not None:
+            self.metrics.inc_counter(
+                "obs_search_requests_total", {"outcome": "ok", "partial": "true" if partial else "false"}
+            )
+            for stage, elapsed_ms in timings.items():
+                self.metrics.observe_histogram(
+                    "obs_search_duration_seconds", elapsed_ms / 1000.0, {"stage": stage}
+                )
+
         if not explain and self.cache is not None and results:
             # 降级响应（partial）只做短缓存，避免持续放大慢数据源的压力
             ttl = (
@@ -233,10 +246,25 @@ class SearchService:
             result.per_source_ms[source_id] = elapsed
             if error is not None or search_result is None:
                 result.failed_sources.append(source_id)
-                result.source_status[source_id] = (classify_failure(error, status_code), error)
+                failure_status = classify_failure(error, status_code)
+                result.source_status[source_id] = (failure_status, error)
                 logger.info("source %s failed: %s", source_id, error)
+                if self.metrics is not None:
+                    self.metrics.inc_counter(
+                        "obs_source_requests_total", {"source_id": source_id, "outcome": failure_status}
+                    )
+                    self.metrics.observe_histogram(
+                        "obs_source_duration_seconds", elapsed / 1000.0, {"source_id": source_id}
+                    )
                 continue
             result.source_status[source_id] = ("ok", None)
+            if self.metrics is not None:
+                self.metrics.inc_counter(
+                    "obs_source_requests_total", {"source_id": source_id, "outcome": "ok"}
+                )
+                self.metrics.observe_histogram(
+                    "obs_source_duration_seconds", elapsed / 1000.0, {"source_id": source_id}
+                )
             accepted = 0
             for record in search_result.records:
                 if accepted >= self.settings.live_records_per_source:

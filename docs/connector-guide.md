@@ -24,6 +24,18 @@ uv run obs connector lint connectors/my_source
 uv run obs connector test connectors/my_source
 ```
 
+安装与发现（第三方连接器）：
+
+```bash
+uv run obs connector install connectors/my_source   # 可编辑安装（uv pip install -e），通过 entry point 自动发现
+uv run obs connector list                           # 查看内置 + 第三方连接器（origin: builtin / third_party）
+uv run obs connector registry verify                # 校验 Registry 条目与已安装 manifest 一致
+uv run obs connector uninstall my_source
+```
+
+安装/卸载后重启 API 或调用 `POST /api/v1/admin/reload` 使其生效；Registry 字段与审核清单见
+`docs/connector-registry.md`，并在 `registry/index.json` 登记条目。
+
 生成内容：
 
 | 文件 | 说明 |

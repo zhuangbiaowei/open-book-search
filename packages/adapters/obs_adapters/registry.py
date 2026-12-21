@@ -120,4 +120,6 @@ def load_entry_point_adapters(
         adapter_cls = entry_point.load()
         if not isinstance(adapter_cls, type) or not issubclass(adapter_cls, BaseAdapter):
             continue
+        if registry.get(adapter_cls.manifest.id) is not None:
+            continue
         registry.register(_build_adapter(adapter_cls, configs, client=client, limiter=limiter, breaker=breaker))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
@@ -39,12 +40,23 @@ class SyncService:
         session_factory: async_sessionmaker[AsyncSession],
         registry: AdapterRegistry,
         ingest: IngestService,
+        max_run_seconds: float = 120.0,
     ) -> None:
         self.session_factory = session_factory
         self.registry = registry
         self.ingest = ingest
+        self.max_run_seconds = max_run_seconds
 
-    async def sync_source(self, source_id: str, max_batches: int = 5) -> dict:
+    async def sync_source(
+        self, source_id: str, max_batches: int = 5, max_seconds: float | None = None
+    ) -> dict:
+        """同步单个数据源。
+
+        健壮性：
+        - OAI resumptionToken 过期（badResumptionToken）：清空游标从头重跑一次（幂等）；
+        - 单次运行时间上限（默认 120s）：到时优雅停止，状态记为 paused，下一轮凭游标续跑；
+        - 任何批次失败：状态记 error + 数据源健康状态（401 → needs_auth），游标保留在最后一次成功位置。
+        """
         adapter = self.registry.get(source_id)
         if adapter is None:
             raise NotFoundError("OBS-SRC-001", f"unknown source: {source_id}")
@@ -64,11 +76,32 @@ class SyncService:
             await update_source_health(session, source_id, "syncing")
             await session.commit()
 
-        for _ in range(max(1, max_batches)):
+        time_budget = self.max_run_seconds if max_seconds is None else max_seconds
+        started = time.monotonic()
+        batches_done = 0
+        reset_attempted = False
+        while batches_done < max(1, max_batches):
+            if time_budget is not None and (time.monotonic() - started) > time_budget:
+                stats.status = "paused"
+                logger.info("sync %s paused: time budget %.1fs reached", source_id, time_budget)
+                break
             try:
                 batch = await adapter.sync_metadata(cursor)
             except Exception as exc:  # noqa: BLE001 - 记录失败状态并安全返回
                 error_text = str(exc)[:2000] or type(exc).__name__
+                if "badResumptionToken" in error_text and cursor is not None and not reset_attempted:
+                    reset_attempted = True
+                    logger.warning(
+                        "sync %s: resumptionToken expired; restarting from scratch", source_id
+                    )
+                    cursor = None
+                    async with self.session_factory() as session:
+                        state = await session.get(SyncState, source_id)
+                        if state is not None:
+                            state.cursor = None
+                            state.last_error = "resumptionToken expired; restarting"
+                            await session.commit()
+                    continue
                 health = "needs_auth" if getattr(exc, "status_code", None) == 401 else "error"
                 async with self.session_factory() as session:
                     state = await session.get(SyncState, source_id)
@@ -84,6 +117,7 @@ class SyncService:
                 return stats.as_dict()
 
             results = await self.ingest.ingest_records(batch.records, actor=f"sync:{source_id}")
+            batches_done += 1
             stats.batches += 1
             stats.records += len(batch.records)
             stats.ingested += len(results)
@@ -106,14 +140,15 @@ class SyncService:
                 stats.done = True
                 break
 
+        if stats.status != "paused":
+            stats.status = "idle" if stats.done else "paused"
         async with self.session_factory() as session:
             state = await session.get(SyncState, source_id)
             if state is not None:
-                state.status = "idle" if stats.done else "paused"
+                state.status = stats.status
                 await session.commit()
             await update_source_health(session, source_id, "ok")
             await session.commit()
-        stats.status = "idle" if stats.done else "paused"
         return stats.as_dict()
 
     async def sync_all(self, max_batches: int = 5) -> list[dict]:

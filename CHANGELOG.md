@@ -2,6 +2,26 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.3.0 — M7 Connector Registry 与配置化 + M8 健康监测与批量同步
+
+### M7 Registry 与配置化
+
+- **Connector Registry**：`registry/index.json`（schema_version=1，收录 8 个内置已审核连接器）与规格文档 `docs/connector-registry.md`（字段、审核清单、校验规则）；`obs_sdk.registry` 提供 `load_registry / verify_registry / registry_entries`，校验 schema、重复 id、checksum、review 字段，并与已安装 manifest 核对 `version/kind/metadata_license/access_types`。
+- **CLI 扩展**：`obs connector registry verify|list`、`obs connector list`（origin: builtin/third_party）、`obs connector install <dir>`（可编辑安装 + entry point 发现校验）、`obs connector uninstall <id>`。
+- **运行时配置热加载**（不重启）：
+  - `Container.reload_config()`：重读 `sources.yaml / ranking.yaml / resolve.yaml / aliases.yaml`，更新连接器启停、超时、限流与凭据引用，替换排序/归并/别名配置，并发现新安装的 entry point 连接器；
+  - `POST /api/v1/admin/reload`（`readonly` 模式返回 `OBS-AUTH-002`）；
+  - API lifespan 启动配置监视任务（`OBS_CONFIG_WATCH_INTERVAL_SECONDS`，默认 10s，0 关闭）；
+  - `obs sources enable|disable <id>` 持久化启停到 `config/sources.yaml`。
+
+### M8 健康监测与批量同步
+
+- **Prometheus `/metrics`**（文本格式 0.0.4，无需额外依赖的进程内指标实现）：`obs_search_requests_total{outcome,partial}`、`obs_search_cache_hits_total`、`obs_search_duration_seconds{stage}`、`obs_source_requests_total{source_id,outcome}`、`obs_source_duration_seconds{source_id}`、`obs_availability_checks_total{status}`、`obs_index_docs_total`、`obs_source_health{source_id,status}`、`obs_source_circuit_state{source_id}`、`obs_sync_lag_seconds{source_id}`、`obs_access_points_total{status}`、`obs_index_rebuild_duration_seconds`；public 模式需 API Key。
+- **数据源同步状态**：`/api/v1/sources` 每个源新增 `sync {status, cursor, checkpoint_at, last_error}`；Web 数据源页展示“同步状态 / 最近同步”。
+- **同步健壮性**：OAI `badResumptionToken`（resumptionToken 过期）自动清空游标从头重跑一次（幂等）；单次运行时间上限（默认 120s，`max_seconds` 可覆盖）到时优雅暂停为 `paused`，下一轮凭游标续跑。
+- **复核队列与审计**：`obs review list / approve / reject`（approve 把记录作为 Edition/Resource 挂到候选 Work、写审计、重建索引；reject 标记拒绝）；`obs audit <entity_id>` 查看 `edit_log`；`obs_api.review` 模块与 `IngestService.attach_record_to_work()`。
+- 测试：**94** 个单元 + 连接器契约测试、**34** 个 PostgreSQL 集成测试；Playwright E2E 6/6。
+
 ## 0.2.0 — Sprint R（Phase 1 指标与部署链路）+ M9′ 中文匹配 + M6 Connector SDK
 
 ### 中文匹配（M9′，提前完成）

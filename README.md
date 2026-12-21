@@ -19,6 +19,7 @@
 | [docs/phase1-status.md](docs/phase1-status.md) | Phase 1（MVP）完成情况与验收证据 |
 | [后续开发计划.md](后续开发计划.md) | Phase 1 收尾清单、Phase 2 详细计划（M6—M9 + 中文匹配提前）与 Phase 3 预览 |
 | [docs/deploy.md](docs/deploy.md) | Docker Compose / 本地进程部署、升级回滚、运维检查清单与验收记录 |
+| [docs/connector-registry.md](docs/connector-registry.md) | Connector Registry 规格、审核清单与安装/卸载机制 |
 
 ## 快速开始（Docker Compose）
 
@@ -86,6 +87,11 @@ uv run arq obs_api.worker.WorkerSettings
 | `uv run obs index rebuild` | 由数据库重建搜索索引（并清理孤儿文档） |
 | `uv run obs works dedupe [--dry-run]` | 合并历史遗留的重复著作（写入重定向、重建索引） |
 | `uv run obs connector new <id>` / `lint` / `test` | Connector SDK：生成连接器脚手架 / 校验 manifest 与能力声明 / 运行契约测试 |
+| `uv run obs connector list` / `install <dir>` / `uninstall <id>` | 列出连接器（内置 + 第三方）/ 安装或卸载本地连接器工程（entry point 发现） |
+| `uv run obs connector registry verify` / `list` | 校验 / 查看 Connector Registry（`registry/index.json`，见 `docs/connector-registry.md`） |
+| `uv run obs sources enable <id>` / `disable <id>` | 持久化启停数据源（写入 `config/sources.yaml`；运行中的 API 通过热加载生效） |
+| `uv run obs review list` / `approve <id>` / `reject <id>` | 处理复核队列（低置信归并候选）：列出 / 确认合并到候选 Work / 拒绝 |
+| `uv run obs audit <entity_id>` | 查询某实体的编辑审计日志（`edit_log`） |
 | `./scripts/run-e2e.sh` | 用独立数据库 `obs_e2e` 与确定性种子数据运行 6 条 Playwright E2E（不访问外网） |
 | `uv run obs sources list` | 查看数据源清单与健康状态 |
 | `uv run pytest tests/unit tests/adapters -q` | 单元测试 + 连接器契约测试（离线） |
@@ -103,6 +109,8 @@ uv run arq obs_api.worker.WorkerSettings
 | GET | `/api/v1/editions/{edition_id}` | 版本详情 |
 | GET | `/api/v1/sources` | 数据源清单、能力声明与健康状态 |
 | GET | `/api/v1/health` | 存活与依赖健康 |
+| GET | `/metrics` | Prometheus 文本指标（搜索/数据源/索引/探测/同步/熔断；public 模式需 API Key） |
+| POST | `/api/v1/admin/reload` | 热加载配置（`sources/ranking/resolve/aliases`；`readonly` 模式拒绝） |
 | POST | `/api/v1/feedback` | 报告坏链/纠错（URL 必须在已注册数据源域名内） |
 
 示例：

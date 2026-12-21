@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     source_record_ttl_days: int = 7
     availability_stale_hours: int = 24
 
+    # 配置文件热加载轮询间隔（秒）；0 表示关闭
+    config_watch_interval_seconds: float = 10.0
+
     # 后台任务
     sync_interval_hours: int = 24
     enable_availability_probe: bool = True

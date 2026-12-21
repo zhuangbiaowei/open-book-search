@@ -26,12 +26,14 @@ class AvailabilityService:
         ingest: Any = None,
         stale_hours: int = 24,
         concurrency: int = 8,
+        metrics: Any = None,
     ) -> None:
         self.session_factory = session_factory
         self.registry = registry
         self.ingest = ingest
         self.stale_hours = stale_hours
         self.concurrency = concurrency
+        self.metrics = metrics
 
     async def probe_due(self, limit: int = 200, source_id: str | None = None) -> dict[str, int]:
         cutoff = datetime.now(UTC) - timedelta(hours=self.stale_hours)
@@ -103,6 +105,10 @@ class AvailabilityService:
                 access_point.last_checked_at = now
                 stats["checked"] += 1
                 stats[result.status.value] = stats.get(result.status.value, 0) + 1
+                if self.metrics is not None:
+                    self.metrics.inc_counter(
+                        "obs_availability_checks_total", {"status": result.status.value}
+                    )
                 if work_id:
                     affected_works.add(work_id)
             await session.commit()

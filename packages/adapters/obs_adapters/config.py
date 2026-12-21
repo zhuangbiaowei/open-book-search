@@ -101,3 +101,28 @@ def load_source_configs(
             options=options,
         )
     return result
+
+
+def set_source_enabled(path: str | Path, source_id: str, enabled: bool) -> None:
+    """在 sources.yaml 中持久化某个数据源的 enabled 开关（注意：会重写文件，注释不保留）。"""
+    file_path = Path(path)
+    data: dict[str, Any] = {}
+    if file_path.exists():
+        with file_path.open("r", encoding="utf-8") as handle:
+            loaded = yaml.safe_load(handle)
+        if isinstance(loaded, dict):
+            data = loaded
+    sources = data.get("sources")
+    if not isinstance(sources, dict):
+        sources = {}
+        data["sources"] = sources
+    entry = sources.get(source_id)
+    if not isinstance(entry, dict):
+        entry = {}
+        sources[source_id] = entry
+    entry["enabled"] = bool(enabled)
+    header = "# 更新：obs sources enable/disable（程序化写回，原有注释不保留）\n"
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    file_path.write_text(
+        header + yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )

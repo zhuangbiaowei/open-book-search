@@ -98,6 +98,7 @@ class SourceOut(BaseModel):
     version: str
     enabled: bool
     health: SourceHealth
+    sync: dict[str, Any] | None = None
 
 
 class SourcesResponse(BaseModel):
