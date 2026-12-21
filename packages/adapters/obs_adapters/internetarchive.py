@@ -149,7 +149,14 @@ class InternetArchiveAdapter(BaseAdapter):
         if query.publisher:
             clauses.append(f"publisher:({_lucene_quote(query.publisher)})")
         if not clauses and query.text:
-            clauses.append(_lucene_quote(query.text))
+            # 书目检索只匹配标题/作者字段：Internet Archive 的全字段检索会命中 OCR 全文，
+            # 返回大量仅在正文中提及关键词的期刊/论文，与图书检索意图无关。
+            terms = [t for t in query.text.replace('"', " ").split() if t]
+            term_clauses = [
+                f"(title:({_lucene_quote(term)}) OR creator:({_lucene_quote(term)}))" for term in terms
+            ]
+            if term_clauses:
+                clauses.append(" AND ".join(term_clauses))
         if not clauses:
             return ""
         clauses.append("mediatype:texts")

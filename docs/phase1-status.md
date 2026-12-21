@@ -33,16 +33,16 @@
 | Normalizer（书名/作者/ISBN/DOI/语言/年份/格式/CJK bigram） | `packages/core/obs_core/normalize.py` + `tests/unit/test_normalize.py`（8 例） |
 | Entity Resolver（强标识符优先 + 加权相似度 + 复核带 + 审计决策） | `packages/core/obs_core/resolver.py`、`config/resolve.yaml`、`tests/unit/test_resolver.py`（9 例）、`packages/eval/dedup_pairs.jsonl`（34 对标注，准确率 1.0） |
 | Query Planner（标识符抽取、语言提示、源路由） | `packages/core/obs_core/planner.py` + `tests/unit/test_planner.py`（7 例） |
-| Ranking Engine v1（相关性 + 获取便利性，配置驱动） | `packages/core/obs_core/rank.py`、`config/ranking.yaml` + `tests/unit/test_rank.py`（10 例） |
+| Ranking Engine v1（相关性 + 获取便利性 + 相关性门控，配置驱动） | `packages/core/obs_core/rank.py`、`config/ranking.yaml` + `tests/unit/test_rank.py`（13 例） |
 | PostgreSQL 搜索索引（FTS + trigram，端口抽象） | `packages/index/obs_index/pg_index.py`、`tests/integration::test_index_rebuild_restores_index_from_database` |
-| 单源/多源纵向链路（归一 → 归并 → 落库 → 索引 → 检索） | `apps/api/obs_api/ingest.py`、`apps/api/obs_api/search_service.py`、集成测试 19 例 |
+| 单源/多源纵向链路（归一 → 归并 → 落库 → 索引 → 检索） | `apps/api/obs_api/ingest.py`、`apps/api/obs_api/search_service.py`、集成测试 21 例 |
 
 ## M2 数据源铺开与聚合
 
 | 交付物 | 证据 |
 | --- | --- |
 | 8 个内置连接器（6—8 个目标） | `packages/adapters/obs_adapters/<id>.py`；`tests/adapters/test_adapters.py`（14 例离线回放） |
-| 实时联邦并行 + 超时预算 + 部分失败降级 | `SearchService._federate`、`tests/integration::test_live_federation_results_are_ingested_and_partial_failures_reported` |
+| 实时联邦并行 + 超时预算 + 部分失败降级 + 噪声过滤（不相关结果不展示、不入库） | `SearchService._federate`、`Ranker.matches_query`、`tests/integration::{test_live_federation_results_are_ingested_and_partial_failures_reported,test_irrelevant_live_results_are_filtered_and_not_ingested,test_query_without_matching_live_or_index_results_returns_empty}` |
 | 连接器横切能力（超时/重试/限流/熔断/舱壁/域名守卫） | `base.py`、`resilience.py`、`tests/adapters/test_base.py`（6 例） |
 | 批量同步（游标、断点续跑、健康状态） | `apps/api/obs_api/sync_service.py` + 集成测试（游标/失败/needs_auth） |
 | 可用性探测（HEAD 优先 + 流式 GET 回退 + 状态/验证时间） | `apps/api/obs_api/availability.py` + 集成测试 + `tests/adapters/test_base.py::test_availability_probe_classifies_status` |
@@ -99,9 +99,9 @@ curl -s -m 30 'http://localhost:8000/api/v1/search?q=pride+and+prejudice' | jq '
 # 后端质量门禁
 uv run ruff check .
 uv run mypy packages apps/api
-uv run pytest tests/unit tests/adapters -q          # 62 例
+uv run pytest tests/unit tests/adapters -q          # 66 例
 OBS_TEST_DATABASE_URL=postgresql+psycopg://obs:obs@localhost:5432/obs_test \
-  uv run pytest tests/integration -q                 # 19 例
+  uv run pytest tests/integration -q                 # 21 例
 
 # 前端
 cd apps/web && npm run build

@@ -2,6 +2,10 @@
 # 修改后必须跑评测回归：obs_eval 或 `python -m obs_eval --help`
 version: v1
 
+# 相关性门槛：文本查询必须命中标题或作者之一，否则视为不相关（不展示、不入库）
+min_title_match: 0.45
+min_author_match: 0.50
+
 weights:
   match: 0.55          # 图书相关性（标题/作者/主题）
   lang: 0.10           # 语言偏好匹配

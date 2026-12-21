@@ -16,6 +16,7 @@ from obs_core.models import (
     AccessStatus,
     AccessType,
     CandidateAccess,
+    CandidateEdition,
     ParsedQuery,
     ScoreBreakdown,
     WorkCandidate,
@@ -63,6 +64,9 @@ class RankingConfig:
     source_trust: dict[str, float] = field(default_factory=dict)
     default_trust: float = 0.5
     config_version: str = "v1"
+    # 相关性门槛：标题匹配或作者匹配至少命中其一才视为相关结果（防止零相关结果与全字段命中噪声）
+    min_title_match: float = 0.45
+    min_author_match: float = 0.50
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> RankingConfig:
@@ -81,7 +85,38 @@ class RankingConfig:
             source_trust={str(k): float(v) for k, v in (data.get("source_trust") or {}).items()},
             default_trust=float(data.get("default_trust", 0.5)),
             config_version=str(data.get("version", "v1")),
+            min_title_match=float(data.get("min_title_match", 0.45)),
+            min_author_match=float(data.get("min_author_match", 0.50)),
         )
+
+
+def candidate_from_record(record: Any) -> WorkCandidate:
+    """把连接器返回的 AdapterRecord 轻量转换为排序候选（不落库，仅用于相关性门控与排序）。"""
+    return WorkCandidate(
+        work_id=None,
+        title=record.title,
+        original_title=record.original_title,
+        authors=list(record.authors),
+        languages=[record.language] if record.language else [],
+        subjects=list(record.subjects),
+        description=record.description,
+        year=record.published_year,
+        identifiers={i.lower() for i in record.identifiers()},
+        editions=[
+            CandidateEdition(
+                edition_id=None,
+                title=record.title,
+                language=record.language,
+                publisher=record.publisher,
+                published_year=record.published_year,
+                isbn13=record.isbn13,
+                formats=list(record.formats),
+            )
+        ],
+        access_points=[],
+        source_ids=[record.source_id],
+        provisional=True,
+    )
 
 
 def access_point_score(point: CandidateAccess) -> float:
@@ -112,6 +147,21 @@ class Ranker:
         self.config = config or RankingConfig()
 
     # -- 过滤 --------------------------------------------------------------
+
+    def matches_query(self, candidate: WorkCandidate, parsed: ParsedQuery) -> bool:
+        """相关性门控：标识符查询要求精确命中；文本查询要求标题或作者至少命中其一。
+
+        仅按结构化过滤条件（出版社/年份/获取方式等）检索时不做相关性门控。
+        """
+        if parsed.has_identifier():
+            return self._matches_identifier(candidate, parsed)
+        title_sim = self._title_match(candidate, parsed)
+        author_sim = self._author_match(candidate, parsed)
+        if title_sim is None and author_sim is None:
+            return True
+        if title_sim is not None and title_sim >= self.config.min_title_match:
+            return True
+        return bool(author_sim is not None and author_sim >= self.config.min_author_match)
 
     def passes_filters(self, candidate: WorkCandidate, parsed: ParsedQuery) -> bool:
         if parsed.access_type is not None and not any(
@@ -288,6 +338,8 @@ class Ranker:
     ) -> list[RankedCandidate]:
         scored: list[RankedCandidate] = []
         for candidate in candidates:
+            if not self.matches_query(candidate, parsed):
+                continue
             if apply_filters and not self.passes_filters(candidate, parsed):
                 continue
             scored.append(RankedCandidate(candidate=candidate, score=self.score(candidate, parsed)))

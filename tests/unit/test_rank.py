@@ -5,6 +5,7 @@ from obs_core.models import (
     CandidateEdition,
     Format,
     ParsedQuery,
+    Query,
     WorkCandidate,
 )
 from obs_core.planner import QueryPlanner
@@ -41,15 +42,46 @@ def _candidate(work_id: str, title: str, **kwargs) -> WorkCandidate:
     return WorkCandidate(**base)  # type: ignore[arg-type]
 
 
-def test_identifier_exact_match_ranks_first() -> None:
+def test_identifier_query_keeps_only_exact_identifier_match() -> None:
     ranker = Ranker(RankingConfig(source_trust={"gutenberg": 0.9}))
     target = _candidate("w-target", "Pride and Prejudice", identifiers={"isbn13:9780141439518"})
     other = _candidate("w-other", "Pride and Prejudice", identifiers=set(), year=1813)
     parsed = _parsed(isbn13="9780141439518", raw_text="", terms=[], title=None)
     ranked = ranker.rank([other, target], parsed)
-    assert ranked[0].candidate.work_id == "w-target"
+    assert [item.candidate.work_id for item in ranked] == ["w-target"]
     assert ranked[0].score.identifier_exact is True
-    assert ranked[0].score.total > ranked[1].score.total
+
+
+def test_matches_query_rejects_unrelated_fulltext_hits() -> None:
+    ranker = Ranker()
+    parsed = QueryPlanner().parse(Query(text="国史大纲"))
+    junk = _candidate(
+        "w-junk",
+        "教育雜誌 1936.04 第二十六卷第四號",
+        authors=["商務印書館"],
+        languages=["zh"],
+        subjects=["国史大纲研究"],
+    )
+    related = _candidate("w-related", "国史大纲", authors=["钱穆"], languages=["zh"])
+    assert ranker.matches_query(junk, parsed) is False
+    assert ranker.matches_query(related, parsed) is True
+    ranked = ranker.rank([junk, related], parsed)
+    assert [item.candidate.work_id for item in ranked] == ["w-related"]
+
+
+def test_matches_query_keeps_author_match_for_free_text_query() -> None:
+    ranker = Ranker()
+    parsed = QueryPlanner().parse(Query(text="jane austen"))
+    matched = _candidate("w1", "Pride and Prejudice", authors=["jane austen"])
+    unrelated = _candidate("w2", "Some Other Book", authors=["john smith"])
+    assert ranker.matches_query(matched, parsed) is True
+    assert ranker.matches_query(unrelated, parsed) is False
+
+
+def test_structured_only_query_skips_relevance_gate() -> None:
+    ranker = Ranker()
+    parsed = QueryPlanner().parse(Query(year_from=1800, year_to=1900))
+    assert ranker.matches_query(_candidate("w1", "Anything"), parsed) is True
 
 
 def test_access_type_filter_excludes_unmatched_candidates() -> None:

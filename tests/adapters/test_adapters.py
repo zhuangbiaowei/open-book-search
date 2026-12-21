@@ -118,6 +118,19 @@ async def test_openlibrary_isbn_search_uses_isbn_param():
     assert "isbn=9780141439518" in str(route.calls[0].request.url)
 
 
+def test_internetarchive_free_text_query_is_scoped_to_title_and_creator():
+    single = InternetArchiveAdapter._build_query(AdapterQuery(text="国史大纲"))
+    assert single == "(title:(国史大纲) OR creator:(国史大纲)) AND mediatype:texts"
+
+    multi = InternetArchiveAdapter._build_query(AdapterQuery(text="pride and prejudice"))
+    assert multi.count("title:") == 3
+    assert multi.count("creator:") == 3
+    assert multi.endswith("AND mediatype:texts")
+
+    isbn = InternetArchiveAdapter._build_query(AdapterQuery(isbn13="9780141439518"))
+    assert isbn == "isbn:(9780141439518) AND mediatype:texts"
+
+
 @pytest.mark.asyncio
 async def test_internetarchive_maps_collections_to_access_types():
     payload = fixture_json("internetarchive_search.json")

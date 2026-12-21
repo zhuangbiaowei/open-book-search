@@ -220,6 +220,113 @@ async def test_live_federation_results_are_ingested_and_partial_failures_reporte
 
 
 @pytest.mark.asyncio
+async def test_irrelevant_live_results_are_filtered_and_not_ingested(container, client):
+    """全字段命中噪声（如 Internet Archive OCR 全文命中）不得展示也不得写入本地索引。"""
+
+    def junk_ia_record() -> AdapterRecord:
+        return AdapterRecord(
+            source_id="internetarchive",
+            source_record_id="jiaoyu-zazhi-1936-26-4",
+            title="教育雜誌 1936.04 第二十六卷第四號",
+            authors=["商務印書館"],
+            language="zh",
+            description="本期登载《国史大纲》书评一则。",
+            formats=[Format.PDF],
+            access_points=[
+                AdapterAccessPoint(
+                    access_type=AccessType.UNKNOWN_ENTITLEMENT,
+                    url="https://archive.org/details/jiaoyu-zazhi-1936-26-4",
+                    format=Format.PDF,
+                )
+            ],
+            metadata_license="cc0_or_item_license",
+        )
+
+    def related_ia_record() -> AdapterRecord:
+        return AdapterRecord(
+            source_id="internetarchive",
+            source_record_id="guo-shi-da-gang-1940",
+            title="国史大纲",
+            authors=["钱穆"],
+            language="zh",
+            published_year=1940,
+            formats=[Format.PDF],
+            access_points=[
+                AdapterAccessPoint(
+                    access_type=AccessType.LIBRARY_BORROW,
+                    url="https://archive.org/details/guo-shi-da-gang-1940",
+                    format=Format.PDF,
+                    requires_auth=True,
+                )
+            ],
+            metadata_license="cc0_or_item_license",
+        )
+
+    for adapter in container.registry.live():
+
+        async def fake_search(query, _adapter=adapter):
+            if _adapter.source_id == "internetarchive":
+                return AdapterSearchResult(
+                    source_id="internetarchive",
+                    records=[junk_ia_record(), related_ia_record()],
+                )
+            return AdapterSearchResult(source_id=_adapter.source_id, records=[])
+
+        adapter.search = fake_search  # type: ignore[method-assign]
+
+    response = await client.get("/api/v1/search", params={"q": "国史大纲"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert [item["title"] for item in payload["results"]] == ["国史大纲"]
+    assert payload["results"][0]["source_ids"] == ["internetarchive"]
+    assert await container.index.count() == 1
+    async with container.session_factory() as session:
+        from obs_api.models import Work
+        from sqlalchemy import func, select
+
+        assert (await session.execute(select(func.count()).select_from(Work))).scalar_one() == 1
+
+
+@pytest.mark.asyncio
+async def test_query_without_matching_live_or_index_results_returns_empty(container, client):
+    for adapter in container.registry.live():
+
+        async def fake_search(query, _adapter=adapter):
+            if _adapter.source_id == "internetarchive":
+                return AdapterSearchResult(
+                    source_id="internetarchive",
+                    records=[
+                        AdapterRecord(
+                            source_id="internetarchive",
+                            source_record_id="noise-1",
+                            title="E 军事",
+                            authors=[],
+                            language="zh",
+                            formats=[Format.PDF],
+                            access_points=[
+                                AdapterAccessPoint(
+                                    access_type=AccessType.UNKNOWN_ENTITLEMENT,
+                                    url="https://archive.org/details/noise-1",
+                                    format=Format.PDF,
+                                )
+                            ],
+                            metadata_license="cc0_or_item_license",
+                        )
+                    ],
+                )
+            return AdapterSearchResult(source_id=_adapter.source_id, records=[])
+
+        adapter.search = fake_search  # type: ignore[method-assign]
+
+    response = await client.get("/api/v1/search", params={"q": "国史大纲"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["results"] == []
+    assert payload["partial"] is False
+    assert await container.index.count() == 0
+
+
+@pytest.mark.asyncio
 async def test_access_type_and_format_filters(container, client):
     disable_live_network(container)
     await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])

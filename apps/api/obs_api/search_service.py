@@ -13,7 +13,7 @@ from obs_adapters.base import AdapterError
 from obs_adapters.registry import AdapterRegistry
 from obs_core.models import AdapterRecord, ParsedQuery, Query
 from obs_core.planner import QueryPlanner
-from obs_core.rank import Ranker, RankingConfig
+from obs_core.rank import Ranker, RankingConfig, candidate_from_record
 from obs_core.resolver import ResolveConfig
 from obs_index.pg_index import PgSearchIndex
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -185,13 +185,6 @@ class SearchService:
 
         timeout_s = max(0.2, plan.budget_ms / 1000.0)
         adapter_query = parsed.to_adapter_query()
-        wanted_identifiers: set[str] = set()
-        if parsed.isbn13:
-            wanted_identifiers.add(f"isbn13:{parsed.isbn13}")
-        if parsed.isbn10:
-            wanted_identifiers.add(f"isbn10:{parsed.isbn10}")
-        if parsed.doi:
-            wanted_identifiers.add(f"doi:{parsed.doi.lower()}")
 
         async def run(adapter: Any) -> tuple[str, Any, int, str | None]:
             source_started = time.perf_counter()
@@ -220,10 +213,9 @@ class SearchService:
                     break
                 if not record.title or not record.title.strip():
                     continue
-                if wanted_identifiers:
-                    record_ids = {i.lower() for i in record.identifiers()}
-                    if not record_ids or not (record_ids & wanted_identifiers):
-                        continue
+                # 相关性门控：与查询无关的源结果既不展示也不写入索引（避免污染本地索引）
+                if not self.ranker.matches_query(candidate_from_record(record), parsed):
+                    continue
                 result.records.append(record)
                 accepted += 1
         return result, _ms(started)
