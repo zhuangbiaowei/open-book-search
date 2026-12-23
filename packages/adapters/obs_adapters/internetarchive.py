@@ -9,12 +9,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import re
 from typing import Any
 
 from obs_core.models import (
     AccessType,
     AdapterAccessPoint,
-    AdapterBook,
     AdapterManifest,
     AdapterQuery,
     AdapterRecord,
@@ -30,6 +31,7 @@ from obs_adapters.base import BaseAdapter
 from obs_adapters.util import as_list, first, strip_html
 
 API_BASE = "https://archive.org"
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]")
 
 MANIFEST = AdapterManifest(
     id="internetarchive",
@@ -58,7 +60,9 @@ _LENDING_COLLECTIONS = {"inlibrary", "printdisabled", "lending"}
 
 def _lucene_quote(value: str) -> str:
     safe = value.replace("\\", " ").replace('"', " ").strip()
-    return f'"{safe}"' if " " in safe else safe
+    # 含空格（短语）或 CJK 字符时加引号：IA 对中文/日文按字符/二元切分，
+    # 不加引号的 `title:(鼠疫)` 会匹配到「小鼠免疫」等无关记录，`title:("鼠疫")` 才是短语精确匹配。
+    return f'"{safe}"' if (" " in safe or _CJK_RE.search(safe)) else safe
 
 
 class InternetArchiveAdapter(BaseAdapter):
@@ -199,33 +203,37 @@ class InternetArchiveAdapter(BaseAdapter):
         if not clauses and query.text:
             # 书目检索只匹配标题/作者字段：Internet Archive 的全字段检索会命中 OCR 全文，
             # 返回大量仅在正文中提及关键词的期刊/论文，与图书检索意图无关。
-            # 别名/多语言译名：每种写法作为一组 OR 选项（每个选项内部按词 AND）。
-            text_values = [value for value in (query.text, *query.alternatives) if value]
-            option_clauses: list[str] = []
-            for text_value in text_values:
-                terms = [t for t in text_value.replace('"', " ").split() if t]
+            if query.alternatives:
+                # 多语言/别名扩展：每种写法整体作为「短语」在 title/creator 上匹配并 OR
+                # （避免 The/La 等宽泛词按 token 匹配引入大量无关记录），各选项分别加括号。
+                text_values = [value for value in (query.text, *query.alternatives) if value]
+                option_clauses = [
+                    InternetArchiveAdapter._variant_group_values(("title", "creator"), [value])
+                    for value in text_values
+                ]
+                option_clauses = [clause for clause in option_clauses if clause]
+                if option_clauses:
+                    if len(option_clauses) == 1:
+                        clauses.append(option_clauses[0])
+                    else:
+                        clauses.append(
+                            "(" + " OR ".join(f"({clause})" for clause in option_clauses) + ")"
+                        )
+            else:
+                terms = [t for t in query.text.replace('"', " ").split() if t]
                 term_clauses = [
                     InternetArchiveAdapter._variant_group(("title", "creator"), term)
                     for term in terms
                 ]
                 if term_clauses:
-                    option_clauses.append(" AND ".join(term_clauses))
-            if option_clauses:
-                if len(option_clauses) == 1:
-                    clauses.append(option_clauses[0])
-                else:
-                    clauses.append("(" + " OR ".join(option_clauses) + ")")
+                    clauses.append(" AND ".join(term_clauses))
         if not clauses:
             return ""
         clauses.append("mediatype:texts")
         return " AND ".join(clauses)
 
-    async def search(self, query: AdapterQuery) -> AdapterSearchResult:
-        if query.doi:
-            return AdapterSearchResult(source_id=self.source_id, records=[])
-        q = self._build_query(query)
-        if not q:
-            return AdapterSearchResult(source_id=self.source_id, records=[])
+    @staticmethod
+    def _search_params(q: str, query: AdapterQuery) -> list[tuple[str, Any]]:
         params: list[tuple[str, Any]] = [
             ("q", q),
             ("rows", query.page_size),
@@ -248,25 +256,69 @@ class InternetArchiveAdapter(BaseAdapter):
             "downloads",
         ):
             params.append(("fl[]", field))
-        data = await self._get_json(f"{self._base}/advancedsearch.php", params=params)
-        response = data.get("response") or {}
-        prefer_isbn = query.isbn13 or query.isbn10
-        records = [
-            self._map(doc, prefer_isbn=prefer_isbn)
-            for doc in response.get("docs") or []
-            if doc.get("identifier")
-        ]
-        return AdapterSearchResult(
-            source_id=self.source_id, records=records, total=response.get("numFound")
-        )
+        return params
 
-    async def get_book(self, source_record_id: str) -> AdapterBook:
-        data = await self._get_json(f"{self._base}/metadata/{source_record_id}")
-        metadata = (data or {}).get("metadata") or {}
-        if not metadata:
-            raise ValueError(f"internetarchive record not found: {source_record_id}")
-        metadata.setdefault("identifier", source_record_id)
-        return AdapterBook(**self._map(metadata).__dict__)
+    async def search(self, query: AdapterQuery) -> AdapterSearchResult:
+        if query.doi:
+            return AdapterSearchResult(source_id=self.source_id, records=[])
+        q = self._build_query(query)
+        if not q:
+            return AdapterSearchResult(source_id=self.source_id, records=[])
+        params = self._search_params(q, query)
+
+        # 中日韩标题补充查询：宽泛的多语言 OR 查询中，中文/日文原版条目常被 IA 的
+        # 相关性排序挤到后面而被「每源采纳上限」截断；这里并行追加一次
+        # title:("原查询") 的短语查询，并把命中的 CJK 条目优先合入结果。
+        cjk_value = (query.title or query.text or "").strip()
+        use_cjk_supplement = bool(cjk_value and _CJK_RE.search(cjk_value))
+        total: int | None = None
+        if use_cjk_supplement:
+            supplement_q = (
+                self._variant_group_values(("title",), [cjk_value]) + " AND mediatype:texts"
+            )
+            outcomes = await asyncio.gather(
+                self._get_json(f"{self._base}/advancedsearch.php", params=params),
+                self._get_json(
+                    f"{self._base}/advancedsearch.php",
+                    params=self._search_params(supplement_q, query),
+                ),
+                return_exceptions=True,
+            )
+            main_result, supplement_result = outcomes[0], outcomes[1]
+            if isinstance(main_result, BaseException):
+                if isinstance(supplement_result, BaseException):
+                    raise main_result
+                main_result = supplement_result
+                supplement_result = None
+            main_payload = main_result if isinstance(main_result, dict) else {}
+            response = main_payload.get("response") or {}
+            docs = list(response.get("docs") or [])
+            total = response.get("numFound")
+            if isinstance(supplement_result, dict):
+                supplement_docs = list(
+                    (supplement_result.get("response") or {}).get("docs") or []
+                )
+                seen_ids = {str(doc.get("identifier")) for doc in docs}
+                prefix = [
+                    doc for doc in supplement_docs if str(doc.get("identifier")) not in seen_ids
+                ][:4]
+                docs = prefix + docs
+        else:
+            data = await self._get_json(f"{self._base}/advancedsearch.php", params=params)
+            response = data.get("response") or {}
+            docs = list(response.get("docs") or [])
+            total = response.get("numFound")
+
+        prefer_isbn = query.isbn13 or query.isbn10
+        records: list[AdapterRecord] = []
+        seen: set[str] = set()
+        for doc in docs:
+            identifier = str(doc.get("identifier") or "")
+            if not identifier or identifier in seen:
+                continue
+            seen.add(identifier)
+            records.append(self._map(doc, prefer_isbn=prefer_isbn))
+        return AdapterSearchResult(source_id=self.source_id, records=records, total=total)
 
 
 ADAPTER = InternetArchiveAdapter

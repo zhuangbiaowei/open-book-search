@@ -45,6 +45,10 @@ titles:
   # —— 多语言经典（跨语言检索：输入任一写法，召回所有语言译本）——
   - canonical: "Bible"
     aliases: ["Biblia", "Bibel", "Bibbia", "Bijbel", "Bíblia", "Biblia Sacra", "圣经", "聖經", "聖書", "圣书", "バイブル", "Библия", "Біблія", "الكتاب المقدس", "بايبل"]
+  - canonical: "The Plague"
+    aliases: ["La Peste", "La peste", "鼠疫", "ペスト", "Die Pest", "Чума"]
+  - canonical: "The Stranger"
+    aliases: ["L'Étranger", "L'Etranger", "局外人", "異鄉人", "异乡人"]
   - canonical: "The Little Prince"
     aliases: ["小王子", "Le Petit Prince", "Der kleine Prinz", "El principito", "Il Piccolo Principe", "星の王子さま"]
   - canonical: "Don Quixote"
@@ -81,6 +85,8 @@ authors:
     aliases: ["Cao Xueqin", "Ts'ao Hsueh-ch'in"]
   - canonical: "李清照"
     aliases: ["Li Qingzhao", "Li Ch'ing-chao"]
+  - canonical: "Albert Camus"
+    aliases: ["Camus", "加缪", "加繆", "卡缪", "卡繆", "カミュ", "Альбер Камю"]
   - canonical: "Plato"
     aliases: ["柏拉图", "柏拉圖", "Platon"]
   - canonical: "Aristotle"

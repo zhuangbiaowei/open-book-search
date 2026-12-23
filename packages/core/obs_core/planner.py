@@ -99,9 +99,33 @@ class QueryPlanner:
             parsed.lang_hint = detect_language(detect_source)
 
         # 别名/译名扩展（config/aliases.yaml）：论自由 → [论自由, On Liberty, ...]
+        # 多词查询（如「加缪 鼠疫」）还会对每个词单独做书名别名与作者别名扩展，
+        # 使中文作者名+中文书名能召回 La Peste / The Plague / Camus 等外文记录。
         base_query = parsed.title or parsed.raw_text
         if base_query:
-            parsed.title_variants = self.aliases.expand_title(base_query)
+            variants = list(self.aliases.expand_title(base_query))
+            tokens = [token for token in re.split(r"\s+", base_query.strip()) if token]
+            if len(tokens) > 1:
+                title_extras: list[str] = []
+                author_extras: list[str] = []
+                for token in tokens:
+                    for expander, bucket in (
+                        (self.aliases.expand_title, title_extras),
+                        (self.aliases.expand_author, author_extras),
+                    ):
+                        expanded = expander(token)
+                        if len(expanded) <= 1 and expanded and expanded[0] == token:
+                            continue  # 该词不在任何别名组中，忽略
+                        for variant in expanded:
+                            if variant and variant not in bucket:
+                                bucket.append(variant)
+                # 书名别名优先于作者别名（避免大量作者别名挤占连接器查询的 alternatives 名额）
+                for variant in [*title_extras, *author_extras]:
+                    if variant and variant not in variants:
+                        variants.append(variant)
+            parsed.title_variants = variants
+        if parsed.author:
+            parsed.author_variants = self.aliases.expand_author(parsed.author)
 
         # 排序与分页参数的防御性校验
         if parsed.year_from and parsed.year_to and parsed.year_from > parsed.year_to:

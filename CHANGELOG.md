@@ -2,6 +2,35 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.4.3 — 修复「鼠疫」等中文译名检索（跨语言别名 / 多词查询 / IA 查询语法 / 日文假名归一）
+
+### 问题
+
+搜索“鼠疫”找不到加缪的名著。原因：
+1. 别名表没有 鼠疫 ↔ La Peste ↔ The Plague 及 加缪 ↔ Albert Camus，中文查询无法召回法/英文原名记录；
+2. 多词查询（`加缪 鼠疫`）只做整串别名匹配，不会对每个词扩展；结构化作者查询（`author=加缪`）也不带作者别名；
+3. Open Library 作品级多语言记录（La Peste 含 16 种语言）只取语言列表第一个（pl），中文查询下语言优先级失效；
+4. Open Library 要求 `q` ≥3 字符（2 字中文查询返回 422 被记为失败）；别名扩展后的自由文本未加引号，`The`/`La` 等词匹配大量无关记录；
+5. Internet Archive 多语言 OR 查询缺少括号（`A OR B AND C` 被解析成 `A OR (B AND C)`），且中文 token 不加引号会按字符切分把「小鼠免疫」误当成「鼠疫」；
+6. 文本归一化剥离所有组合标记，把日文 `ペスト`(plague) 与 `ベスト`(best) 归一成同一个词，产生假匹配。
+
+### 修复
+
+- **别名表**（`config/aliases.yaml`）：新增 `The Plague ↔ La Peste / 鼠疫 / ペスト / Die Pest / Чума`、`The Stranger ↔ L'Étranger / 局外人 / 異鄉人`，作者 `Albert Camus ↔ Camus / 加缪 / 加繆 / 卡缪 / 卡繆 / カミュ`。
+- **QueryPlanner**：多词查询逐词做书名别名 + 作者别名扩展（书名别名优先），如 `加缪 鼠疫 → 鼠疫/The Plague/La Peste/…/Albert Camus`；结构化作者查询生成 `author_variants` 并通过 `AdapterQuery.alternatives` 传给连接器。
+- **`AdapterQuery.lang`** 携带自动检测的查询语言（显式 `lang` 优先），连接器可在多语言记录中选择匹配语言。
+- **Open Library**：对多语言作品级记录优先采用与查询语言一致的语言（中文查 La Peste → zh）；别名扩展后的自由文本按短语加引号 `"鼠疫" OR "The Plague" OR "La Peste"`；`q` 少于 3 字符直接返回空（避免 422 记为失败）；保留中日韩标题补充查询。
+- **Internet Archive**：修复多语言选项的括号分组；含空格或 CJK 的值一律按 Lucene 短语加引号（`title:("鼠疫")`，不再匹配「小鼠免疫」）；别名扩展时每种写法按短语匹配；新增中日韩精确标题补充查询（并行执行，命中的中文条目优先合入，不再被每源采纳上限截断）。
+- **归一化**（`normalize_text`）：仅剥离拉丁字母范围的组合标记，保留日文假名浊音/半浊音（`ペスト ≠ ベスト`）。
+- 测试：**118** 个单元 + 连接器契约测试、**37** 个 PostgreSQL 集成测试；E2E 6/6。
+
+### 实测（真实数据源）
+
+- `q=鼠疫`：第 1 条 **La Peste｜Albert Camus｜library_borrow（Open Library）**，第 2 条 **鼠疫｜卡缪 著｜library_borrow（Internet Archive 中文版）**，其后为 鼠疫抉微、The Plague 等；
+- `q=加缪 鼠疫`：第 1 条 La Peste（Albert Camus）；
+- `author=加缪`：La Peste、L'Étranger、局外人、La chute 等加缪作品；
+- `q=La Peste`：第 1 条 La Peste（Albert Camus）；`q=The Plague`：前 8 条含 La Peste（Albert Camus）。
+
 ## 0.4.2 — 集成 Swarmholler 本地目录连接器
 
 > 背景：`/home/zhuangbiaowei/Projects/swarmholler` 目录当前**只有代码与文档（556K），没有任何索引数据库或数据文件**

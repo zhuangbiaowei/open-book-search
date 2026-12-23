@@ -65,16 +65,35 @@ _LANG_MAP = {
 # ---------------------------------------------------------------------------
 
 
+def _strip_latin_marks(text: str) -> str:
+    """去掉拉丁字母的变音符号（é → e），但保留日文假名的浊音/半浊音（ペ ≠ ベ）。
+
+    NFD 会把日文浊音假名（ベ/ペ/バ/パ…）拆成「清音 + 组合标记」；若对全部 Mn 类组合标记做剥离，
+    ペスト 与 ベスト 就会被错误归一成同一个词。这里只剥离拉丁字母范围的组合标记。
+    """
+    decomposed = unicodedata.normalize("NFD", text)
+    out: list[str] = []
+    for ch in decomposed:
+        if unicodedata.category(ch) == "Mn" and out:
+            base = out[-1]
+            is_latin_base = (
+                base.isascii()
+                or "\u00c0" <= base <= "\u024f"
+                or "\u1e00" <= base <= "\u1eff"
+            )
+            if is_latin_base:
+                continue
+        out.append(ch)
+    return unicodedata.normalize("NFC", "".join(out))
+
+
 def normalize_text(value: str | None) -> str:
     """简繁归一（转简体）+ NFKC + casefold + 去标点 + 压缩空白。保留 CJK/西里尔/希腊字母。"""
     if not value:
         return ""
     text = to_simplified(value)
     text = unicodedata.normalize("NFKC", text).casefold()
-    # 去掉拉丁附加符号（é → e），保留 CJK（unicodedata 组合标记仅作用于拉丁等）
-    decomposed = unicodedata.normalize("NFD", text)
-    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
-    text = unicodedata.normalize("NFC", stripped)
+    text = _strip_latin_marks(text)
     text = _NON_WORD_RE.sub(" ", text)
     return _WS_RE.sub(" ", text).strip()
 

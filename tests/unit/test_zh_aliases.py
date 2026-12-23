@@ -179,3 +179,43 @@ def test_bible_alias_expands_multilingual_variants() -> None:
     assert "Biblia" in adapter_query.alternatives
     assert "聖書" in adapter_query.alternatives
     assert "Bible" not in adapter_query.alternatives
+
+
+def test_the_plague_and_camus_alias_expansion() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+    assert {"The Plague", "La Peste", "鼠疫", "ペスト", "Die Pest", "Чума"} <= set(table.expand_title("鼠疫"))
+    assert table.same_title("鼠疫", "La Peste") is True
+    assert table.same_title("鼠疫", "The Plague") is True
+    assert table.same_author("加缪", "Albert Camus") is True
+    assert table.same_author("加缪", "Camus") is True
+
+    planner = QueryPlanner(table)
+    parsed = planner.parse(Query(text="鼠疫"))
+    assert parsed.lang_hint == "zh"
+    assert "La Peste" in parsed.title_variants and "The Plague" in parsed.title_variants
+    adapter_query = parsed.to_adapter_query()
+    assert "La Peste" in adapter_query.alternatives
+    assert "The Plague" in adapter_query.alternatives
+
+
+def test_multi_token_query_expands_each_token_and_author_query_carries_variants() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+    planner = QueryPlanner(table)
+
+    mixed = planner.parse(Query(text="加缪 鼠疫"))
+    assert "La Peste" in mixed.title_variants
+    assert "The Plague" in mixed.title_variants
+    mixed_query = mixed.to_adapter_query()
+    assert "La Peste" in mixed_query.alternatives
+    assert "The Plague" in mixed_query.alternatives
+
+    author_parsed = planner.parse(Query(author="加缪"))
+    assert "Albert Camus" in author_parsed.author_variants
+    assert "Camus" in author_parsed.author_variants
+    author_query = author_parsed.to_adapter_query()
+    assert author_query.alternatives[0] in {"Albert Camus", "Camus", "卡缪", "カミュ", "加繆"}
+    assert "Albert Camus" in author_query.alternatives
+
+    # 普通英文标题查询不应把冠词等无关词加入变体
+    plain = planner.parse(Query(text="The Plague"))
+    assert "The" not in plain.to_adapter_query().alternatives

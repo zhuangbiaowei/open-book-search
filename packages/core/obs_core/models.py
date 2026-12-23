@@ -332,6 +332,8 @@ class ParsedQuery:
     terms: list[str] = field(default_factory=list)
     # 标题查询的别名/译名变体（含原文，由 QueryPlanner 依据 config/aliases.yaml 展开）
     title_variants: list[str] = field(default_factory=list)
+    # 作者查询的别名变体（如 加缪 → Camus / Albert Camus）
+    author_variants: list[str] = field(default_factory=list)
     title: str | None = None
     author: str | None = None
     isbn13: str | None = None
@@ -356,9 +358,14 @@ class ParsedQuery:
         return bool(self.isbn13 or self.isbn10 or self.doi)
 
     def to_adapter_query(self, *, page_size: int | None = None) -> AdapterQuery:
-        base = self.title or self.raw_text or ""
+        if self.title or self.raw_text:
+            base = self.title or self.raw_text or ""
+            source_variants = self.title_variants
+        else:
+            base = self.author or ""
+            source_variants = self.author_variants
         alternatives = tuple(
-            variant for variant in self.title_variants if variant and variant != base
+            variant for variant in source_variants if variant and variant != base
         )[:8]
         return AdapterQuery(
             text=self.raw_text or None,
@@ -370,7 +377,8 @@ class ParsedQuery:
             publisher=self.publisher,
             year_from=self.year_from,
             year_to=self.year_to,
-            lang=self.lang,
+            # 显式 lang 优先；否则传自动检测的查询语言（连接器可在多语言记录中选择匹配语言）
+            lang=self.lang or self.lang_hint,
             page=self.page,
             page_size=page_size or self.page_size,
             alternatives=alternatives,

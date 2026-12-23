@@ -744,6 +744,40 @@ async def test_swarmholler_local_catalog_results_are_ingested_and_searchable(con
 
 
 @pytest.mark.asyncio
+async def test_alias_recalls_the_plague_from_chinese_query_and_author(container, client):
+    """输入中文「鼠疫」/作者「加缪」应召回 La Peste / The Plague（跨语言别名 + 作者别名）。"""
+    disable_live_network(container)
+    record = AdapterRecord(
+        source_id="internetarchive",
+        source_record_id="lapeste-camus",
+        title="La Peste",
+        authors=["Camus, Albert"],
+        language="fre",
+        published_year=1947,
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.LIBRARY_BORROW,
+                url="https://archive.org/details/lapeste-camus",
+                requires_auth=True,
+            )
+        ],
+        metadata_license="cc0_or_item_license",
+    )
+    await container.ingest.ingest_records([record])
+
+    by_title = await client.get("/api/v1/search", params={"q": "鼠疫"})
+    assert by_title.status_code == 200
+    items = by_title.json()["results"]
+    assert [item["title"] for item in items] == ["La Peste"]
+    assert items[0]["languages"] == ["fr"]
+    assert items[0]["primary_access"]["access_type"] == "library_borrow"
+
+    by_author = await client.get("/api/v1/search", params={"author": "加缪"})
+    assert by_author.status_code == 200
+    assert [item["title"] for item in by_author.json()["results"]] == ["La Peste"]
+
+
+@pytest.mark.asyncio
 async def test_access_type_and_format_filters(container, client):
     disable_live_network(container)
     await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])

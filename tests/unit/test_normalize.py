@@ -8,6 +8,7 @@ from obs_core.normalize import (
     normalize_format,
     normalize_isbn,
     normalize_language,
+    normalize_text,
     normalize_title,
     parse_year,
     title_similarity,
@@ -91,3 +92,14 @@ def test_simplified_traditional_normalization_and_variants() -> None:
     assert normalize_title("國史大綱") == normalize_title("国史大纲") == "国史大纲"
     assert normalize_author("錢穆") == "钱穆"
     assert title_similarity("国史大纲", "國史大綱") == 1.0
+
+
+def test_japanese_kana_marks_preserved_but_latin_accents_stripped() -> None:
+    # 日文浊音/半浊音保留：ペスト(plague) ≠ ベスト(best)
+    assert normalize_text("ペスト") != normalize_text("ベスト")
+    assert normalize_text("ペスト") == "ペスト"
+    assert title_similarity("ペスト", "ベスト・ノンフィクション") < 0.5
+    # 拉丁变音符号仍被剥离
+    assert normalize_text("Café") == "cafe"
+    assert normalize_text("Misérables") == "miserables"
+    assert normalize_text("Война и мир") == "война и мир"

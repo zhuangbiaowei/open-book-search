@@ -233,6 +233,36 @@ async def test_openlibrary_maps_ebook_access_to_access_types():
 
 
 @pytest.mark.asyncio
+async def test_openlibrary_prefers_query_language_for_multilingual_records():
+    payload = {
+        "numFound": 1,
+        "docs": [
+            {
+                "key": "/works/OL_PESTE_W",
+                "title": "La Peste",
+                "author_name": ["Albert Camus"],
+                "language": ["pol", "swe", "chi", "ger", "fre", "eng"],
+                "ebook_access": "borrowable",
+                "first_publish_year": 1947,
+            }
+        ],
+    }
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://openlibrary.org/search.json").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        adapter = _adapter(OpenLibraryAdapter)
+        zh_result = await adapter.search(AdapterQuery(text="鼠疫", alternatives=("La Peste",), lang="zh"))
+        fr_result = await adapter.search(AdapterQuery(text="La Peste", alternatives=("The Plague",), lang="fr"))
+        en_result = await adapter.search(AdapterQuery(text="The Plague", alternatives=("La Peste",), lang="en"))
+        await adapter.aclose()
+
+    assert zh_result.records[0].language == "zh"
+    assert fr_result.records[0].language == "fr"
+    assert en_result.records[0].language == "en"
+
+
+@pytest.mark.asyncio
 async def test_openlibrary_uses_multilingual_alternatives_in_query():
     payload = {"numFound": 0, "docs": []}
     with respx.mock(assert_all_called=False) as mock:
@@ -253,7 +283,8 @@ def test_internetarchive_uses_multilingual_alternatives_in_query():
         AdapterQuery(title="Bible", alternatives=("聖經", "Biblia"))
     )
     assert "title:(Bible)" in title_query
-    assert "title:(聖經)" in title_query
+    assert 'title:("聖經")' in title_query
+    assert 'title:("圣经")' in title_query
     assert "title:(Biblia)" in title_query
     assert title_query.endswith("AND mediatype:texts")
 
@@ -261,8 +292,16 @@ def test_internetarchive_uses_multilingual_alternatives_in_query():
         AdapterQuery(text="Bible", alternatives=("Biblia",))
     )
     assert text_query.startswith(
-        "((title:(Bible) OR creator:(Bible)) OR (title:(Biblia) OR creator:(Biblia)))"
+        "(((title:(Bible) OR creator:(Bible))) OR ((title:(Biblia) OR creator:(Biblia))))"
     )
+
+    # 多语言扩展时每种写法整体作为短语匹配（避免 The/La 宽泛词匹配），并各自加括号 OR
+    multiword = InternetArchiveAdapter._build_query(
+        AdapterQuery(text="鼠疫", alternatives=("The Plague", "La Peste"))
+    )
+    assert 'OR ((title:("The Plague") OR creator:("The Plague")))' in multiword
+    assert 'OR ((title:("La Peste") OR creator:("La Peste")))' in multiword
+    assert multiword.endswith("AND mediatype:texts")
 
 
 @pytest.mark.asyncio
@@ -302,6 +341,27 @@ async def test_openlibrary_supplements_cjk_translations_when_alternatives_includ
     assert result.records[1].language == "zh"
 
 
+def test_openlibrary_text_variants_quote_when_alias_expanded():
+    quoted = OpenLibraryAdapter._text_variants("鼠疫", ("The Plague", "La Peste"))
+    assert quoted == '"鼠疫" OR "The Plague" OR "La Peste"'
+    plain = OpenLibraryAdapter._text_variants("pride and prejudice")
+    assert plain == "pride and prejudice"
+
+
+@pytest.mark.asyncio
+async def test_openlibrary_short_query_returns_empty_without_request():
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://openlibrary.org/search.json").mock(
+            return_value=httpx.Response(200, json={"numFound": 0, "docs": []})
+        )
+        adapter = _adapter(OpenLibraryAdapter)
+        result = await adapter.search(AdapterQuery(text="鼠疫"))
+        await adapter.aclose()
+    assert result.records == []
+    # 2 个字符的查询短于 OL 的最小长度（3），不发起会得到 422 的请求
+    assert route.call_count == 0
+
+
 @pytest.mark.asyncio
 async def test_openlibrary_isbn_search_uses_isbn_param():
     payload = fixture_json("openlibrary_search.json")
@@ -320,7 +380,7 @@ async def test_openlibrary_isbn_search_uses_isbn_param():
 def test_internetarchive_free_text_query_is_scoped_to_title_and_creator():
     single = InternetArchiveAdapter._build_query(AdapterQuery(text="国史大纲"))
     assert single == (
-        "(title:(国史大纲) OR title:(國史大綱) OR creator:(国史大纲) OR creator:(國史大綱))"
+        '(title:("国史大纲") OR title:("國史大綱") OR creator:("国史大纲") OR creator:("國史大綱"))'
         " AND mediatype:texts"
     )
 
@@ -388,6 +448,74 @@ async def test_openlibrary_queries_both_simplified_and_traditional_variants():
     assert record.access_points[0].access_type is AccessType.METADATA_ONLY
     sent = route.calls[0].request.url.params["q"]
     assert sent == 'title:("国史大纲" OR "國史大綱")'
+
+
+@pytest.mark.asyncio
+async def test_internetarchive_supplements_cjk_exact_title_results():
+    main_payload = {
+        "response": {
+            "numFound": 2,
+            "docs": [
+                {
+                    "identifier": "some-french-book",
+                    "title": "Sur la peste de Tanger",
+                    "creator": "Someone",
+                    "language": "fre",
+                    "collection": ["some"],
+                    "format": ["Text PDF"],
+                },
+                {
+                    "identifier": "shui0000camu",
+                    "title": "鼠疫",
+                    "creator": "卡繆 (Camus, Albert, 1913-1960) 著",
+                    "language": "chi",
+                    "collection": ["internetarchivebooks", "inlibrary", "printdisabled"],
+                    "format": ["Text PDF"],
+                },
+            ],
+        }
+    }
+    supplement_payload = {
+        "response": {
+            "numFound": 2,
+            "docs": [
+                {
+                    "identifier": "fanqie-shuyi",
+                    "title": "鼠疫",
+                    "creator": "加缪",
+                    "collection": ["booksbylanguage_chinese"],
+                    "format": ["EPUB"],
+                },
+                {
+                    "identifier": "some-french-book",
+                    "title": "Sur la peste de Tanger",
+                    "creator": "Someone",
+                    "language": "fre",
+                    "collection": ["some"],
+                    "format": ["Text PDF"],
+                },
+            ],
+        }
+    }
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get(url__startswith="https://archive.org/advancedsearch.php").mock(
+            side_effect=[httpx.Response(200, json=main_payload), httpx.Response(200, json=supplement_payload)]
+        )
+        adapter = _adapter(InternetArchiveAdapter)
+        result = await adapter.search(AdapterQuery(text="鼠疫", page_size=10))
+        await adapter.aclose()
+
+    assert route.call_count == 2
+    queries = [str(call.request.url.params.get("q", "")) for call in route.calls]
+    assert any('title:("鼠疫")' in q and "mediatype:texts" in q for q in queries)
+    identifiers = [record.source_record_id for record in result.records]
+    # 补充查询命中的中文条目排在前面，且与主查询结果去重
+    assert identifiers[0] == "fanqie-shuyi"
+    assert identifiers.count("some-french-book") == 1
+    assert "shui0000camu" in identifiers
+    chinese = next(record for record in result.records if record.source_record_id == "shui0000camu")
+    assert chinese.title == "鼠疫"
+    assert chinese.access_points[0].access_type is AccessType.LIBRARY_BORROW
 
 
 @pytest.mark.asyncio

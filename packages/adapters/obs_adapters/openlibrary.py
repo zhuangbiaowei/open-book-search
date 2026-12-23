@@ -81,7 +81,12 @@ class OpenLibraryAdapter(BaseAdapter):
     def _base(self) -> str:
         return (self.config.base_url or API_BASE).rstrip("/")
 
-    def _map(self, doc: dict[str, Any], prefer_isbn: str | None = None) -> AdapterRecord:
+    def _map(
+        self,
+        doc: dict[str, Any],
+        prefer_isbn: str | None = None,
+        prefer_lang: str | None = None,
+    ) -> AdapterRecord:
         key = str(doc.get("key") or "")
         source_url = f"https://openlibrary.org{key}" if key.startswith("/") else str(doc.get("url") or "")
         record_id = key.removeprefix("/works/").removeprefix("/books/") or key
@@ -111,6 +116,10 @@ class OpenLibraryAdapter(BaseAdapter):
 
         languages = [normalize_language(str(lang)) for lang in doc.get("language") or []]
         language = next((lang for lang in languages if lang), None)
+        if prefer_lang and prefer_lang in languages:
+            # Open Library 作品级记录可能包含多语言版本（如 La Peste 含 16 种语言）；
+            # 优先采用与查询语言一致的语言，避免只取第一个（可能是不相关语种）。
+            language = prefer_lang
         cover_id = doc.get("cover_i")
         cover_url = f"https://covers.openlibrary.org/b/id/{cover_id}-M.jpg" if cover_id else None
 
@@ -185,8 +194,16 @@ class OpenLibraryAdapter(BaseAdapter):
 
     @classmethod
     def _text_variants(cls, value: str, alternatives: tuple[str, ...] = ()) -> str:
-        """自由文本的多语言/简繁变体：`Bible OR 聖經 OR Biblia`（不加引号，保留多词语义）。"""
-        return " OR ".join(cls._expand_values([value, *alternatives]))
+        """自由文本的多语言/简繁变体。
+
+        - 无别名扩展：保持不加引号（`pride and prejudice` / `jane austen emma`，保留多词 AND 语义）；
+        - 有别名扩展（多语言译名，如 鼠疫 → The Plague / La Peste）：全部按短语加引号并 OR，
+          避免 `The` / `La` 等宽泛词单独匹配导致大量无关结果；后续由 OBS 相关性门控二次过滤。
+        """
+        variants = cls._expand_values([value, *alternatives])
+        if not alternatives:
+            return " OR ".join(variants)
+        return " OR ".join(f'"{variant}"' for variant in variants)
 
     async def search(self, query: AdapterQuery) -> AdapterSearchResult:
         params: dict[str, Any] = {
@@ -207,7 +224,11 @@ class OpenLibraryAdapter(BaseAdapter):
         elif query.publisher:
             params["publisher"] = query.publisher
         elif query.keyword():
-            params["q"] = self._text_variants(query.keyword(), query.alternatives)
+            q_value = self._text_variants(query.keyword(), query.alternatives)
+            if len(q_value.strip('"')) < 3:
+                # Open Library 搜索要求 q 至少 3 个字符（短中文词会返回 422），直接返回空
+                return AdapterSearchResult(source_id=self.source_id, records=[])
+            params["q"] = q_value
         else:
             return AdapterSearchResult(source_id=self.source_id, records=[])
 
@@ -248,14 +269,15 @@ class OpenLibraryAdapter(BaseAdapter):
 
         main_docs = list(data.get("docs") or [])
         prefer_isbn = query.isbn13 or query.isbn10
+        prefer_lang = query.lang
         main_records = [
-            self._map(doc, prefer_isbn=prefer_isbn)
+            self._map(doc, prefer_isbn=prefer_isbn, prefer_lang=prefer_lang)
             for doc in main_docs
             if doc.get("key") and doc.get("title")
         ]
         main_keys = {str(doc.get("key")) for doc in main_docs}
         supplement_records = [
-            self._map(doc, prefer_isbn=prefer_isbn)
+            self._map(doc, prefer_isbn=prefer_isbn, prefer_lang=prefer_lang)
             for doc in supplement_docs
             if doc.get("key") and doc.get("title") and str(doc.get("key")) not in main_keys
         ]
