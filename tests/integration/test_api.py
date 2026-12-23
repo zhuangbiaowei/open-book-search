@@ -825,6 +825,41 @@ async def test_translation_lookup_fallback_when_no_results(container, client):
 
 
 @pytest.mark.asyncio
+async def test_reverse_pinyin_matches_romanized_chinese_title(container, client):
+    """中文查询应召回拉丁转写的中文书名（如 福尔摩斯 ↔ Fu er mo si tan an ji）。"""
+    disable_live_network(container)
+    await container.ingest.ingest_records(
+        [
+            AdapterRecord(
+                source_id="openlibrary",
+                source_record_id="OL_FUERMOSI",
+                title="Fu er mo si tan an ji",
+                authors=["Arthur Conan Doyle"],
+                language="chi",
+                access_points=[
+                    AdapterAccessPoint(
+                        access_type=AccessType.LIBRARY_BORROW,
+                        url="https://openlibrary.org/works/OL_FUERMOSI",
+                        requires_auth=True,
+                    )
+                ],
+                metadata_license="cc0",
+            )
+        ]
+    )
+    response = await client.get("/api/v1/search", params={"q": "福尔摩斯"})
+    assert response.status_code == 200
+    items = response.json()["results"]
+    assert [item["title"] for item in items] == ["Fu er mo si tan an ji"]
+    assert items[0]["languages"] == ["zh"]
+
+    # 英文原名查询也能通过别名召回中文（或英文）作品
+    en_response = await client.get("/api/v1/search", params={"q": "Sherlock Holmes"})
+    assert en_response.status_code == 200
+    assert [item["title"] for item in en_response.json()["results"]] == ["Fu er mo si tan an ji"]
+
+
+@pytest.mark.asyncio
 async def test_access_type_and_format_filters(container, client):
     disable_live_network(container)
     await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])

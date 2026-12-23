@@ -24,9 +24,17 @@ USER_AGENT = "OpenBookSearch/0.1 (+https://github.com/zhuangbiaowei/open-book-se
 WORK_CLASSES = {"Q571", "Q7725634", "Q47461344", "Q8261", "Q3331189"}
 
 LANGUAGE_CODES = (
-    "en", "zh", "zh-hant", "ja", "ko", "fr", "de", "es", "it", "pt", "ru", "nl", "pl", "sv", "ar",
+    # 主要语言 + 常见原著语种（如 My Name Is Red 的土耳其语原名 Benim Adım Kırmızı）
+    "en", "zh", "zh-hant", "ja", "ko", "tr", "fr", "de", "es", "it", "pt", "ru",
+    "nl", "pl", "sv", "cs", "hu", "ro", "uk", "el", "ar", "fa", "he", "hi", "bn",
+    "ur", "id", "ms", "vi", "th", "da", "no", "fi", "ca", "sr", "hr", "bg", "sk",
+    "sl", "lt", "lv", "et", "ka", "hy", "az", "uz", "kk", "ta", "te", "ml", "mr",
+    "gu", "pa", "ne", "si", "my", "km", "lo", "mn", "sw", "af", "is", "ga",
 )
-_SUPPORTED_SEARCH_LANGS = {"zh", "ja", "ko", "en", "fr", "de", "es", "it", "pt", "ru", "nl", "pl", "sv", "ar"}
+_SUPPORTED_SEARCH_LANGS = {
+    "zh", "ja", "ko", "en", "fr", "de", "es", "it", "pt", "ru", "nl", "pl", "sv",
+    "tr", "ar", "fa", "he", "hi", "vi", "th", "id", "ms", "uk", "el", "cs", "hu", "ro",
+}
 
 # 语言 → Wikidata 搜索用语言（不支持的语种回退 zh 或 en）
 def _search_language(language: str | None) -> str:

@@ -2,6 +2,41 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.4.5 — 修复「巨人的陨落 / 我的名字叫红 / 福尔摩斯」检索
+
+### 排查结论
+
+- **《巨人的陨落》《我的名字叫红》**：Open Library / Internet Archive **没有中文版条目**（OL 作品记录的语言列表含 `chi` 但 54/55 个 edition 中没有中文标题记录；IA 无中文条目）。
+  中文版元数据只在 Google Books（匿名配额 429，被冷却跳过）。两本书此前也缺别名，且 Wikidata 兜底返回的土耳其语原名 `Benim Adım Kırmızı` 因查不到土耳其语 label 而漏掉。
+- **「福尔摩斯」**：Open Library 返回的是**拼音罗马化标题**（`Fu er mo si tan an ji`、`Da zhen tan Fu'ermosi`），与中文查询字面不匹配被相关性门控过滤；
+  Internet Archive 的 `福尔摩斯探案全集` 中文条目在宽泛查询下排在后面/偶发超时；别名表没有 福尔摩斯 ↔ Sherlock Holmes；Wikidata 搜索“福尔摩斯”命中的是角色实体而非著作 → 翻译兜底为空。
+
+### 修复
+
+- **反向拼音匹配**（`obs_core/zh.py: pinyin_similarity` + `pg_index`）：中文查询 ↔ 拉丁转写的中文书名（`福尔摩斯` ↔ `Fu er mo si tan an ji` / `Da zhen tan Fu'ermosi`）；
+  索引检索同样对中文标题变体计算拼音，与 `pinyin_full` 做子串匹配（支持经别名扩展出的中文名反向召回罗马化记录）。
+- **Wikidata 翻译兜底扩展语言列表**（`translation.py`）：从 15 种扩到 60+ 种，新增土耳其语、希腊语、捷克语、匈牙利语、乌克兰语、越南语、泰语、波斯语等，
+  使 `我的名字叫红` 能拿到原著土耳其语书名 `Benim Adım Kırmızı`；`_SUPPORTED_SEARCH_LANGS` 同步扩展。
+- **别名表扩充**（书名 52 组、作者 35 组）：
+  - `Fall of Giants ↔ 巨人的陨落 / 巨人的隕落 / La Chute des Géants / Sturz der Titanen / …`，作者 `Ken Follett ↔ 肯·福莱特`；
+  - `My Name Is Red ↔ 我的名字叫红 / 我的名字叫紅 / Benim Adım Kırmızı / Mon nom est Rouge / Rot ist mein Name / …`，作者 `Orhan Pamuk ↔ 奥尔罕·帕慕克 / 帕慕克`；
+  - `Sherlock Holmes ↔ 福尔摩斯 / 福爾摩斯 / 福尔摩斯探案 / 福尔摩斯探案集 / 福尔摩斯探案全集 / The Adventures of Sherlock Holmes / The Complete Sherlock Holmes / …`，
+    作者 `Arthur Conan Doyle ↔ 柯南·道尔 / 阿瑟·柯南·道尔 / Conan Doyle`。
+- 测试：**125** 个单元 + 连接器契约测试（反向拼音、三本书与作者别名、Wikidata 多语言扩展）、**39** 个 PostgreSQL 集成测试；E2E 6/6。
+
+### 实测（真实数据源）
+
+- `q=福尔摩斯`：第 1 条 **The Adventures of Sherlock Holmes｜Arthur Conan Doyle｜zh,en｜免费下载（gutenberg + openlibrary）**，
+  其后 福尔摩斯探案全集（intermediate archive 中文条目）、The Return of Sherlock Holmes、The Complete Sherlock Holmes 等；`author=柯南·道尔` 返回其全部代表作的 gutenberg/openlibrary 版本；
+- `q=巨人的陨落`：第 1 条 **Fall of Giants｜Ken Follett｜zh,en｜library_borrow（openlibrary + internetarchive）**；
+- `q=我的名字叫红`：第 1 条 **Benim Adım Kırmızı｜Orhan Pamuk｜zh｜library_borrow（openlibrary）**，另有 My name is red（en，library_borrow）、Me llamo rojo（es）等。
+
+### 已知限制（重要）
+
+《巨人的陨落》《我的名字叫红》的**中文版条目本身**在 Open Library / Internet Archive 中不存在（只有原版/其它语种版本，作品级语言标注含中文），
+因此搜索结果标题显示为原著名（`Fall of Giants` / `Benim Adım Kırmızı`）并标注 `zh` 可借阅，而不是中文书名。
+要检索到中文版（如《巨人的陨落》江苏凤凰文艺版、《我的名字叫红》上海人民出版社版），需要配置 `GOOGLE_BOOKS_API_KEY` 启用 Google Books（中文版覆盖最好；当前匿名配额 429）。
+
 ## 0.4.4 — 修复「时间简史」等译名检索 + 通用跨语言书名翻译兜底（Wikidata）
 
 ### 问题

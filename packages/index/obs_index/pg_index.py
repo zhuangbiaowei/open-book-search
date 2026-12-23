@@ -14,6 +14,7 @@ from typing import Any
 
 from obs_core.models import IndexHit, ParsedQuery
 from obs_core.normalize import normalize_text, normalize_title, tokenize
+from obs_core.zh import to_pinyin_compact
 from sqlalchemy import (
     Column,
     DateTime,
@@ -178,6 +179,20 @@ class PgSearchIndex:
             score_parts.append(
                 case((index_doc.c.title_norm.ilike(pattern, escape="\\"), 0.6), else_=0.0)
             )
+            # 反向拼音：中文标题变体（含别名扩展出的中文名）↔ 索引中拼音化的标题
+            # （如 福尔摩斯 → "Fu er mo si tan an ji" 的 pinyin_full = fuermositananji）
+            if _CJK_CHAR_RE.search(vnorm):
+                v_pinyin = to_pinyin_compact(vnorm)
+                if len(v_pinyin) >= 4:
+                    pinyin_like = f"%{v_pinyin}%"
+                    conds.append(index_doc.c.pinyin_full.like(pinyin_like))
+                    score_parts.append(
+                        case(
+                            (index_doc.c.pinyin_full == v_pinyin, 0.95),
+                            (index_doc.c.pinyin_full.like(pinyin_like), 0.85),
+                            else_=0.0,
+                        )
+                    )
 
         # 拼音检索：纯拉丁字母查询（全拼 guo shi da gang / guoshidagang，或首字母 gsdg）
         if query_text:

@@ -85,6 +85,19 @@ def pinyin_similarity(query: str | None, title: str | None) -> float:
     """
     if not query or not title:
         return 0.0
+    if has_cjk(query) and not has_cjk(title):
+        # 反向拼音匹配：中文查询 ↔ 拉丁转写的中文书名（Open Library 常见，
+        # 如 福尔摩斯 ↔ "Fu er mo si tan an ji" / "Da zhen tan Fu'ermosi"）
+        q_pinyin = to_pinyin_compact(query)
+        t_compact = re.sub(r"[^a-z0-9]", "", title.lower())
+        if len(q_pinyin) >= 4 and len(t_compact) >= 4:
+            if t_compact == q_pinyin:
+                return 1.0
+            if t_compact.startswith(q_pinyin):
+                return 0.9
+            if q_pinyin in t_compact:
+                return 0.85
+        return 0.0
     if has_cjk(query) or not has_cjk(title):
         return 0.0
     q_compact = re.sub(r"[^a-z0-9]", "", query.lower())

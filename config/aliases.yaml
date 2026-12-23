@@ -45,6 +45,12 @@ titles:
   # —— 多语言经典（跨语言检索：输入任一写法，召回所有语言译本）——
   - canonical: "Bible"
     aliases: ["Biblia", "Bibel", "Bibbia", "Bijbel", "Bíblia", "Biblia Sacra", "圣经", "聖經", "聖書", "圣书", "バイブル", "Библия", "Біблія", "الكتاب المقدس", "بايبل"]
+  - canonical: "Fall of Giants"
+    aliases: ["巨人的陨落", "巨人的隕落", "La Chute des Géants", "Sturz der Titanen", "La caída de los gigantes", "La caduta dei giganti", "Падение гигантов"]
+  - canonical: "My Name Is Red"
+    aliases: ["我的名字叫红", "我的名字叫紅", "Benim Adım Kırmızı", "Mon nom est Rouge", "Rot ist mein Name", "Me llamo Rojo", "Il mio nome è Rosso", "私の名は紅", "내 이름은 빨강"]
+  - canonical: "Sherlock Holmes"
+    aliases: ["福尔摩斯", "福爾摩斯", "福尔摩斯探案", "福尔摩斯探案集", "福尔摩斯探案全集", "福爾摩斯探案全集", "夏洛克·福尔摩斯", "The Adventures of Sherlock Holmes", "The Complete Sherlock Holmes", "The Memoirs of Sherlock Holmes", "The Return of Sherlock Holmes", "The Case-Book of Sherlock Holmes", "His Last Bow"]
   - canonical: "A Brief History of Time"
     aliases: ["时间简史", "時間簡史", "A Brief History of Time: From the Big Bang to Black Holes", "Une brève histoire du temps", "Eine kurze Geschichte der Zeit", "Historia del tiempo", "Breve storia del tempo", "Uma Breve História do Tempo", "Краткая история времени", "ホーキング、宇宙を語る"]
   - canonical: "The Universe in a Nutshell"
@@ -129,6 +135,12 @@ authors:
     aliases: ["Cao Xueqin", "Ts'ao Hsueh-ch'in"]
   - canonical: "李清照"
     aliases: ["Li Qingzhao", "Li Ch'ing-chao"]
+  - canonical: "Ken Follett"
+    aliases: ["Follett", "肯·福莱特", "肯·福萊特", "肯福莱特"]
+  - canonical: "Orhan Pamuk"
+    aliases: ["Pamuk", "奥尔罕·帕慕克", "奧罕·帕慕克", "帕慕克", "帕穆克"]
+  - canonical: "Arthur Conan Doyle"
+    aliases: ["Conan Doyle", "Doyle", "柯南·道尔", "柯南道尔", "阿瑟·柯南·道尔", "阿瑟·柯南道尔", "柯南·道爾", "アーサー・コナン・ドイル"]
   - canonical: "Stephen Hawking"
     aliases: ["Hawking", "霍金", "史蒂芬·霍金", "斯蒂芬·霍金", "史蒂芬·霍金", "ホーキング"]
   - canonical: "George Orwell"

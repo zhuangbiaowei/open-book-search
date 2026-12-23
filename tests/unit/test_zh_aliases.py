@@ -235,3 +235,26 @@ def test_brief_history_of_time_alias_and_author() -> None:
     assert "A Brief History of Time" in mixed.title_variants
     author_parsed = planner.parse(Query(author="霍金"))
     assert "Stephen Hawking" in author_parsed.author_variants
+
+
+def test_reverse_pinyin_matches_romanized_chinese_titles() -> None:
+    # 中文查询 ↔ 拉丁转写的中文书名（Open Library 常见）
+    assert pinyin_similarity("福尔摩斯", "Fu er mo si tan an ji") >= 0.85
+    assert pinyin_similarity("福尔摩斯", "Da zhen tan Fu'ermosi") >= 0.85
+    assert pinyin_similarity("福尔摩斯", "Pride and Prejudice") == 0.0
+    assert pinyin_similarity("鼠疫", "Some Latin Title") == 0.0
+    # 原有正向拼音方向不受影响
+    assert pinyin_similarity("guo shi da gang", "國史大綱") == 1.0
+    assert pinyin_similarity("国史", "國史大綱") == 0.0
+
+
+def test_giants_my_name_is_red_and_sherlock_aliases() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+    assert {"巨人的陨落", "Fall of Giants"} <= set(table.expand_title("巨人的陨落"))
+    assert {"我的名字叫红", "My Name Is Red", "Benim Adım Kırmızı"} <= set(table.expand_title("我的名字叫红"))
+    assert {"福尔摩斯", "Sherlock Holmes", "The Adventures of Sherlock Holmes"} <= set(
+        table.expand_title("福尔摩斯")
+    )
+    assert {"肯·福莱特", "Ken Follett"} <= set(table.expand_author("肯·福莱特"))
+    assert {"奥尔罕·帕慕克", "Orhan Pamuk"} <= set(table.expand_author("奥尔罕·帕慕克"))
+    assert {"柯南·道尔", "Arthur Conan Doyle", "Conan Doyle"} <= set(table.expand_author("柯南·道尔"))
