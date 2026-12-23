@@ -137,6 +137,7 @@ curl -s 'http://localhost:8000/api/v1/works/<work_id>'
 - **输入语言优先**：自动检测查询语言（`Bible` → en；`Les Misérables` → fr；`聖經` → zh；`Война и мир` → ru 等），结果先展示与输入语言一致的版本，再展示其它语言译本；可用 `lang` 参数显式指定。
 - **获取方式优先级**：在线阅读（`free_online_read`）> 可下载电子版（`free_download`）> 借阅/订阅/购买 > 仅提供书目信息（`metadata_only`）> 权利状态未确认。排序权重见 `config/ranking.yaml`（`version: v2`）。
 - 拉丁字母单词查询（如 `Biblia`）无法从拼写判断语种时默认按英语优先，可用 `lang=es` 等显式指定；单一汉字词（如 `聖書`）会按中文（zh）判定，可用 `lang=ja` 指定日文。
+- **通用翻译兜底**：当 `config/aliases.yaml` 未覆盖某书名且首次搜索没有任何结果时，系统会用 Wikidata 查询该书名的其它语言写法（限定图书/著作实体）并自动重试一次；响应中 `translated_variants` 会列出补全的外文书名，`timings_ms.translation_lookup` 为查找耗时。可通过 `OBS_ENABLE_TRANSLATION_LOOKUP=false` 关闭。
 
 运行模式（`OBS_MODE`）：
 

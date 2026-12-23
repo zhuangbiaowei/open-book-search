@@ -778,6 +778,53 @@ async def test_alias_recalls_the_plague_from_chinese_query_and_author(container,
 
 
 @pytest.mark.asyncio
+async def test_translation_lookup_fallback_when_no_results(container, client):
+    """别名表未命中且结果为空时：用翻译查找补全其它语言书名并重试一次。"""
+    disable_live_network(container)
+    await container.ingest.ingest_records(
+        [
+            AdapterRecord(
+                source_id="openlibrary",
+                source_record_id="OL_RARE_EN",
+                title="Zzz Rare English Title",
+                authors=["Doe, Jane"],
+                language="en",
+                access_points=[
+                    AdapterAccessPoint(
+                        access_type=AccessType.METADATA_ONLY,
+                        url="https://openlibrary.org/works/OL_RARE_EN",
+                    )
+                ],
+                metadata_license="cc0",
+            )
+        ]
+    )
+
+    calls: list[tuple[str, str | None]] = []
+
+    class FakeTranslation:
+        async def translate_title(self, text: str, *, language: str | None = None) -> list[str]:
+            calls.append((text, language))
+            if text == "测试译名查询":
+                return ["Zzz Rare English Title"]
+            return []
+
+    container.search_service.translation = FakeTranslation()
+    response = await client.get("/api/v1/search", params={"q": "测试译名查询"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert calls == [("测试译名查询", "zh")]
+    assert [item["title"] for item in payload["results"]] == ["Zzz Rare English Title"]
+    assert payload["translated_variants"] == ["Zzz Rare English Title"]
+    assert "translation_lookup" in payload["timings_ms"]
+
+    # 无翻译结果时保持空结果（不报错）
+    empty_response = await client.get("/api/v1/search", params={"q": "另一个不存在的书名"})
+    assert empty_response.status_code == 200
+    assert empty_response.json()["results"] == []
+
+
+@pytest.mark.asyncio
 async def test_access_type_and_format_filters(container, client):
     disable_live_network(container)
     await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])

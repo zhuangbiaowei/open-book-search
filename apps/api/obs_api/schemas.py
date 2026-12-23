@@ -35,6 +35,7 @@ class SearchResponse(BaseModel):
     rank_config_version: str = "v1"
     cache: str = "miss"
     queried_sources: list[str] | None = None
+    translated_variants: list[str] | None = None
 
 
 class WorkDetailResponse(BaseModel):

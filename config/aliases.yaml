@@ -45,6 +45,50 @@ titles:
   # —— 多语言经典（跨语言检索：输入任一写法，召回所有语言译本）——
   - canonical: "Bible"
     aliases: ["Biblia", "Bibel", "Bibbia", "Bijbel", "Bíblia", "Biblia Sacra", "圣经", "聖經", "聖書", "圣书", "バイブル", "Библия", "Біблія", "الكتاب المقدس", "بايبل"]
+  - canonical: "A Brief History of Time"
+    aliases: ["时间简史", "時間簡史", "A Brief History of Time: From the Big Bang to Black Holes", "Une brève histoire du temps", "Eine kurze Geschichte der Zeit", "Historia del tiempo", "Breve storia del tempo", "Uma Breve História do Tempo", "Краткая история времени", "ホーキング、宇宙を語る"]
+  - canonical: "The Universe in a Nutshell"
+    aliases: ["果壳中的宇宙", "果殼中的宇宙"]
+  - canonical: "A Short History of Nearly Everything"
+    aliases: ["万物简史", "萬物簡史"]
+  - canonical: "Sapiens: A Brief History of Humankind"
+    aliases: ["人类简史", "人類簡史", "Sapiens"]
+  - canonical: "Homo Deus: A Brief History of Tomorrow"
+    aliases: ["未来简史", "未來簡史", "Homo Deus"]
+  - canonical: "One Hundred Years of Solitude"
+    aliases: ["百年孤独", "百年孤獨", "Cien años de soledad"]
+  - canonical: "The Old Man and the Sea"
+    aliases: ["老人与海", "老人與海", "El viejo y el mar"]
+  - canonical: "The Great Gatsby"
+    aliases: ["了不起的盖茨比", "了不起的蓋茨比", "大亨小传", "大亨小傳"]
+  - canonical: "Nineteen Eighty-Four"
+    aliases: ["1984", "一九八四"]
+  - canonical: "Animal Farm"
+    aliases: ["动物农场", "動物農莊", "动物庄园", "動物莊園"]
+  - canonical: "Guns, Germs, and Steel"
+    aliases: ["枪炮、病菌与钢铁", "槍炮、病菌與鋼鐵", "Guns, Germs and Steel"]
+  - canonical: "Thinking, Fast and Slow"
+    aliases: ["思考，快与慢", "快思慢想", "Thinking Fast and Slow"]
+  - canonical: "The Selfish Gene"
+    aliases: ["自私的基因"]
+  - canonical: "Sophie's World"
+    aliases: ["苏菲的世界", "蘇菲的世界", "Sofies verden"]
+  - canonical: "The Kite Runner"
+    aliases: ["追风筝的人", "追風箏的人"]
+  - canonical: "Norwegian Wood"
+    aliases: ["挪威的森林"]
+  - canonical: "The Three-Body Problem"
+    aliases: ["三体", "三體", "地球往事"]
+  - canonical: "The Moon and Sixpence"
+    aliases: ["月亮与六便士", "月亮與六便士"]
+  - canonical: "The Razor's Edge"
+    aliases: ["刀锋", "刀鋒"]
+  - canonical: "The Crowd: A Study of the Popular Mind"
+    aliases: ["乌合之众", "烏合之眾", "Psychologie des foules"]
+  - canonical: "The Black Swan"
+    aliases: ["黑天鹅", "黑天鵝"]
+  - canonical: "Antifragile"
+    aliases: ["反脆弱"]
   - canonical: "The Plague"
     aliases: ["La Peste", "La peste", "鼠疫", "ペスト", "Die Pest", "Чума"]
   - canonical: "The Stranger"
@@ -85,6 +129,32 @@ authors:
     aliases: ["Cao Xueqin", "Ts'ao Hsueh-ch'in"]
   - canonical: "李清照"
     aliases: ["Li Qingzhao", "Li Ch'ing-chao"]
+  - canonical: "Stephen Hawking"
+    aliases: ["Hawking", "霍金", "史蒂芬·霍金", "斯蒂芬·霍金", "史蒂芬·霍金", "ホーキング"]
+  - canonical: "George Orwell"
+    aliases: ["Orwell", "奥威尔", "歐威爾", "欧威尔"]
+  - canonical: "Ernest Hemingway"
+    aliases: ["Hemingway", "海明威"]
+  - canonical: "Franz Kafka"
+    aliases: ["Kafka", "卡夫卡"]
+  - canonical: "Leo Tolstoy"
+    aliases: ["Tolstoy", "托尔斯泰", "托爾斯泰", "列夫·托尔斯泰"]
+  - canonical: "Fyodor Dostoevsky"
+    aliases: ["Dostoevsky", "陀思妥耶夫斯基", "杜斯妥也夫斯基"]
+  - canonical: "Jane Austen"
+    aliases: ["Austen", "简·奥斯汀", "簡·奧斯汀", "简·奥斯丁"]
+  - canonical: "Charles Dickens"
+    aliases: ["Dickens", "狄更斯"]
+  - canonical: "Haruki Murakami"
+    aliases: ["Murakami", "村上春树", "村上春樹"]
+  - canonical: "Gabriel García Márquez"
+    aliases: ["García Márquez", "马尔克斯", "馬奎斯", "加西亚·马尔克斯"]
+  - canonical: "Yuval Noah Harari"
+    aliases: ["Harari", "尤瓦尔·赫拉利", "哈拉瑞"]
+  - canonical: "Liu Cixin"
+    aliases: ["Cixin Liu", "刘慈欣", "劉慈欣"]
+  - canonical: "Lu Xun"
+    aliases: ["鲁迅", "魯迅"]
   - canonical: "Albert Camus"
     aliases: ["Camus", "加缪", "加繆", "卡缪", "卡繆", "カミュ", "Альбер Камю"]
   - canonical: "Plato"

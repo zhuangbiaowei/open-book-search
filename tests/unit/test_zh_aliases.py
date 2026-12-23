@@ -219,3 +219,19 @@ def test_multi_token_query_expands_each_token_and_author_query_carries_variants(
     # 普通英文标题查询不应把冠词等无关词加入变体
     plain = planner.parse(Query(text="The Plague"))
     assert "The" not in plain.to_adapter_query().alternatives
+
+
+def test_brief_history_of_time_alias_and_author() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+    variants = set(table.expand_title("时间简史"))
+    assert {"时间简史", "A Brief History of Time", "Une brève histoire du temps"} <= variants
+    assert "時間簡史" not in variants  # 归一去重：简繁同形只保留一个
+    assert {"霍金", "Stephen Hawking", "Hawking"} <= set(table.expand_author("霍金"))
+    planner = QueryPlanner(table)
+    parsed = planner.parse(Query(text="时间简史"))
+    assert parsed.lang_hint == "zh"
+    assert "A Brief History of Time" in parsed.title_variants
+    mixed = planner.parse(Query(text="霍金 时间简史"))
+    assert "A Brief History of Time" in mixed.title_variants
+    author_parsed = planner.parse(Query(author="霍金"))
+    assert "Stephen Hawking" in author_parsed.author_variants

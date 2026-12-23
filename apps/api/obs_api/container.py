@@ -37,6 +37,7 @@ from obs_api.search_service import SearchService
 from obs_api.settings import Settings
 from obs_api.source_service import SourceService
 from obs_api.sync_service import SyncService
+from obs_api.translation import TranslationLookup
 from obs_api.work_service import WorkService
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ class Container:
         self.sync_service: SyncService | None = None
         self.availability: AvailabilityService | None = None
         self.feedback_service: FeedbackService | None = None
+        self.translation_lookup: TranslationLookup | None = None
         self.ranking_config: RankingConfig | None = None
         self.resolve_config: ResolveConfig | None = None
         self.alias_table: AliasTable | None = None
@@ -121,6 +123,10 @@ class Container:
         self.ranking_config = load_ranking_config(settings.ranking_config_path)
         self.resolve_config = load_resolve_config(settings.resolve_config_path)
         self.alias_table = load_alias_table(settings.aliases_config_path)
+        self.translation_lookup = TranslationLookup(
+            enabled=settings.enable_translation_lookup,
+            timeout_seconds=settings.translation_timeout_seconds,
+        )
 
         self.index = PgSearchIndex(self.engine)
         self.ingest = IngestService(
@@ -142,6 +148,7 @@ class Container:
             resolve_config=self.resolve_config,
             alias_table=self.alias_table,
             metrics=self.metrics,
+            translation_lookup=self.translation_lookup,
         )
         self.work_service = WorkService(self.session_factory)
         self.source_service = SourceService(self.session_factory, self.registry)
@@ -235,6 +242,10 @@ class Container:
         self.ranking_config = load_ranking_config(settings.ranking_config_path)
         self.resolve_config = load_resolve_config(settings.resolve_config_path)
         self.alias_table = load_alias_table(settings.aliases_config_path)
+        self.translation_lookup = TranslationLookup(
+            enabled=settings.enable_translation_lookup,
+            timeout_seconds=settings.translation_timeout_seconds,
+        )
         if self.search_service is not None:
             self.search_service.ranker.config = self.ranking_config
             self.search_service.ranker.aliases = self.alias_table

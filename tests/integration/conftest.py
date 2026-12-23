@@ -44,6 +44,8 @@ async def container(schema):
         redis_url="redis://127.0.0.1:6399/0",  # 不可达 → 自动回退进程内缓存/限流/熔断
         config_dir=str(REPO_ROOT / "config"),
         mode="private",
+        # 集成测试默认不访问外部 Wikidata；需要测试翻译兜底时在用例中注入替身
+        enable_translation_lookup=False,
     )
     container = Container(settings)
     await container.startup()

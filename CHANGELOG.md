@@ -2,6 +2,39 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.4.4 — 修复「时间简史」等译名检索 + 通用跨语言书名翻译兜底（Wikidata）
+
+### 问题
+
+搜索“时间简史”完全无结果：
+1. 别名表没有 时间简史 ↔ A Brief History of Time 与 霍金 ↔ Stephen Hawking；
+2. Open Library 对 `q=时间简史` 返回了英文原名作品（A Briefer History of Time 等），但中文字面与英文标题不匹配，
+   被相关性门控过滤；中文版条目在 Internet Archive 没有、Google Books 配额 429 → 最终 0 条可用结果；
+3. 每遇到一部新的中文译名著作就要手工加别名，不可持续。
+
+### 修复
+
+- **别名表扩充**（`config/aliases.yaml`，书名 49 组 + 作者 32 组）：新增
+  `时间简史 ↔ A Brief History of Time / 時間簡史 / Une brève histoire du temps / Eine kurze Geschichte der Zeit / Historia del tiempo / Краткая история времени / ホーキング、宇宙を語る …`
+  以及 果壳中的宇宙、万物简史、人类简史、未来简史、百年孤独、老人与海、了不起的盖茨比、1984、动物农场、枪炮病菌与钢铁、思考快与慢、
+  自私的基因、苏菲的世界、追风筝的人、挪威的森林、三体、月亮与六便士、刀锋、乌合之众、黑天鹅、反脆弱；
+  作者新增 霍金/Stephen Hawking、奥威尔、海明威、卡夫卡、托尔斯泰、陀思妥耶夫斯基、简·奥斯汀、狄更斯、村上春树、马尔克斯、赫拉利、刘慈欣、鲁迅 等。
+- **通用跨语言翻译兜底（Wikidata）**：新增 `apps/api/obs_api/translation.py`；仅当别名表未命中且本次搜索**没有任何结果**时，
+  用 Wikidata `wbsearchentities` + `wbgetentities` 查询该书名（限定图书/著作实体 P31: Q571/Q7725634/Q47461344/Q8261/Q3331189 或 P629 版次）
+  的各语言 label 作为标题变体，加入 `ParsedQuery.title_variants` 后自动重试一次；结果带 TTL 缓存（命中 7 天 / 空结果 10 分钟，进程内）；
+  超时（默认 2.5s）或不可用时静默放弃；响应新增 `translated_variants` 与 `timings_ms.translation_lookup`；
+  配置 `OBS_ENABLE_TRANSLATION_LOOKUP`（默认开启）/`OBS_TRANSLATION_TIMEOUT_SECONDS`。
+- 测试：**123** 个单元 + 连接器契约测试（新增 Wikidata 翻译查找：多语言 label、排除电影实体、错误降级、缓存/负缓存、长文本不发请求；
+  时间简史/霍金别名扩展）、**38** 个 PostgreSQL 集成测试（零结果时翻译兜底重试端到端）；E2E 6/6。
+
+### 实测（真实数据源）
+
+- `q=时间简史`：第 1 条 **A Brief History of Time｜Stephen Hawking｜zh,en｜library_borrow（Open Library + Internet Archive）**，第 2 条 A Briefer History of Time；
+- `q=霍金 时间简史`：第 1 条 A Brief History of Time；
+- `author=霍金`：A Brief History of Time、A Briefer History of Time、The Universe in a Nutshell、The Grand Design 等；
+- 通用兜底验证：`q=夜航西飞`（不在别名表）→ 首次 0 条 → Wikidata 补全 `West with the Night` / `À l'ouest avec la nuit` 并重试 → 命中
+  **West with the night｜Beryl Markham｜zh,en｜library_borrow**（`translated_variants` 与 `timings_ms.translation_lookup` 可见）。
+
 ## 0.4.3 — 修复「鼠疫」等中文译名检索（跨语言别名 / 多词查询 / IA 查询语法 / 日文假名归一）
 
 ### 问题

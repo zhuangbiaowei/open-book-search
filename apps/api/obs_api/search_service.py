@@ -14,7 +14,7 @@ from typing import Any
 from obs_adapters.base import AdapterError
 from obs_adapters.registry import AdapterRegistry
 from obs_core.aliases import AliasTable
-from obs_core.models import AdapterRecord, ParsedQuery, Query
+from obs_core.models import AdapterRecord, ParsedQuery, Query, SearchPlan
 from obs_core.planner import QueryPlanner
 from obs_core.rank import Ranker, RankingConfig, candidate_from_record
 from obs_core.resolver import ResolveConfig
@@ -82,6 +82,7 @@ class SearchService:
         resolve_config: ResolveConfig | None = None,
         alias_table: AliasTable | None = None,
         metrics: Any = None,
+        translation_lookup: Any = None,
     ) -> None:
         self.settings = settings
         self.session_factory = session_factory
@@ -94,19 +95,53 @@ class SearchService:
         self.ranker = Ranker(ranking_config or RankingConfig(), alias_table)
         self.resolve_config = resolve_config or ResolveConfig()
         self.metrics = metrics
+        self.translation = translation_lookup
         # source_id -> (失败类型, 冷却截止 monotonic 时间)：瞬时故障源自动冷却跳过
         self._source_cooldown: dict[str, tuple[str, float]] = {}
 
     # -- 入口 --------------------------------------------------------------
 
     async def search(self, query: Query, *, explain: bool = False) -> dict[str, Any]:
-        total_started = time.perf_counter()
         parse_started = time.perf_counter()
         parsed = self.planner.parse(query)
         manifests = self.registry.enabled_manifests()
         plan = self.planner.plan(parsed, manifests)
         plan.budget_ms = self.settings.request_budget_ms
-        timings: dict[str, int] = {"parse": _ms(parse_started)}
+        parse_ms = _ms(parse_started)
+
+        response = await self._execute(parsed, plan, explain=explain, parse_ms=parse_ms)
+
+        # 通用跨语言兜底：别名表未命中（无 title_variants 扩展）且没有任何结果时，
+        # 用 Wikidata 查该书名的其它语言写法，加入标题变体后重试一次。
+        if (
+            not response["results"]
+            and self.translation is not None
+            and not parsed.has_identifier()
+        ):
+            text = (parsed.title or parsed.raw_text or "").strip()
+            if 1 <= len(text) <= 40:
+                lookup_started = time.perf_counter()
+                translated = await self.translation.translate_title(text, language=parsed.lang_hint)
+                lookup_ms = _ms(lookup_started)
+                new_variants = [
+                    variant
+                    for variant in translated
+                    if variant and variant not in parsed.title_variants
+                ]
+                if new_variants:
+                    parsed.title_variants.extend(new_variants)
+                    retry = await self._execute(parsed, plan, explain=explain, parse_ms=parse_ms)
+                    retry["timings_ms"]["translation_lookup"] = lookup_ms
+                    retry["timings_ms"]["total"] = retry["timings_ms"].get("total", 0) + lookup_ms
+                    retry["translated_variants"] = new_variants
+                    return retry
+        return response
+
+    async def _execute(
+        self, parsed: ParsedQuery, plan: SearchPlan, *, explain: bool, parse_ms: int
+    ) -> dict[str, Any]:
+        total_started = time.perf_counter()
+        timings: dict[str, int] = {"parse": parse_ms}
 
         cache_key = self._cache_key(parsed, plan)
         if not explain and self.cache is not None:
@@ -169,7 +204,7 @@ class SearchService:
             for item in page_items
         ]
         partial = bool(federation.failed_sources)
-        timings["total"] = _ms(total_started)
+        timings["total"] = parse_ms + _ms(total_started)
 
         response: dict[str, Any] = {
             "results": results,
