@@ -51,7 +51,7 @@ test("4. 报告入口失效：提交反馈后给出确认提示", async ({ page 
 test("5. 数据源页：展示数据源清单与能力声明", async ({ page }) => {
   await page.goto("/sources");
   await expect(page.getByRole("heading", { name: "数据源", exact: true })).toBeVisible();
-  await expect(page.getByText("共 8 个已注册数据源")).toBeVisible();
+  await expect(page.getByText("共 9 个已注册数据源")).toBeVisible();
   await expect(page.getByRole("heading", { name: /Project Gutenberg/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /DOAB/ })).toBeVisible();
   await expect(page.getByText(/OAI-PMH 批量同步/).first()).toBeVisible();

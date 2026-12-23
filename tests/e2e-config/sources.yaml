@@ -8,3 +8,4 @@ sources:
   oapen: {enabled: false}
   standardebooks: {enabled: false}
   shuge: {enabled: false}
+  swarmholler: {enabled: false}

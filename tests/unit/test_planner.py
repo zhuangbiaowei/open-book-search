@@ -66,7 +66,14 @@ def test_plan_routes_text_query_to_live_capable_sources_only() -> None:
     parsed = planner.parse(Query(text="pride and prejudice"))
     plan = planner.plan(parsed, _manifests())
     assert plan.use_local_index is True
-    assert set(plan.live_sources) == {"gutenberg", "openlibrary", "internetarchive", "googlebooks", "shuge"}
+    assert set(plan.live_sources) == {
+        "gutenberg",
+        "openlibrary",
+        "internetarchive",
+        "googlebooks",
+        "shuge",
+        "swarmholler",
+    }
     assert "doab" not in plan.live_sources
     assert "standardebooks" not in plan.live_sources
 
@@ -78,11 +85,11 @@ def test_plan_routes_isbn_query_only_to_isbn_sources() -> None:
     assert set(plan.live_sources) == {"openlibrary", "internetarchive", "googlebooks"}
 
 
-def test_plan_doi_query_without_supporting_sources_uses_index_only() -> None:
+def test_plan_doi_query_routes_only_to_sources_declaring_doi() -> None:
     planner = QueryPlanner()
     parsed = planner.parse(Query(doi="10.1234/abc"))
     plan = planner.plan(parsed, _manifests())
-    assert plan.live_sources == []
+    assert plan.live_sources == ["swarmholler"]  # 本地目录支持 DOI 查询
     assert plan.use_local_index is True
 
 

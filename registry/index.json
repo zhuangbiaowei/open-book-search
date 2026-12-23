@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21",
+  "updated_at": "2026-12-23",
   "connectors": [
     {
       "id": "gutenberg",
@@ -11,11 +11,17 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "public_domain",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/gutenberg.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/gutenberg.md"
+      }
     },
     {
       "id": "openlibrary",
@@ -26,11 +32,17 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "cc0",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/openlibrary.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/openlibrary.md"
+      }
     },
     {
       "id": "standardebooks",
@@ -41,11 +53,17 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "public_domain",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/standardebooks.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/standardebooks.md"
+      }
     },
     {
       "id": "internetarchive",
@@ -56,11 +74,17 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "cc0_or_item_license",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/internetarchive.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/internetarchive.md"
+      }
     },
     {
       "id": "googlebooks",
@@ -71,11 +95,17 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "google_books_api_terms",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/googlebooks.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/googlebooks.md"
+      }
     },
     {
       "id": "doab",
@@ -86,11 +116,17 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "cc_by_or_item_rights",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/doab.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/doab.md"
+      }
     },
     {
       "id": "oapen",
@@ -101,11 +137,17 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "cc_by_or_item_rights",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/oapen.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/oapen.md"
+      }
     },
     {
       "id": "shuge",
@@ -116,11 +158,38 @@
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",
-      "maintainers": ["open-book-search"],
+      "maintainers": [
+        "open-book-search"
+      ],
       "license": "Apache-2.0",
       "metadata_license": "shuge_site_terms",
       "checksum": null,
-      "review": {"status": "approved", "reviewed_at": "2026-12-21", "notes": "内置连接器；核查记录 docs/sources/shuge.md"}
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-21",
+        "notes": "内置连接器；核查记录 docs/sources/shuge.md"
+      }
+    },
+    {
+      "id": "swarmholler",
+      "name": "Swarmholler 本地目录",
+      "version": "0.1.0",
+      "kind": "personal_library",
+      "description": "Swarmholler 本地 SQLite 索引（arXiv/IACR 开放获取条目提供在线阅读入口；其余本地目录条目仅作为书目信息，不生成下载链接）。",
+      "origin": "builtin",
+      "package": "obs-adapters",
+      "contributor": "open-book-search",
+      "maintainers": [
+        "open-book-search"
+      ],
+      "license": "Apache-2.0",
+      "metadata_license": "mixed_item_licenses",
+      "checksum": null,
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-23",
+        "notes": "内置本地目录连接器；核查记录 docs/sources/swarmholler.md"
+      }
     }
   ]
 }

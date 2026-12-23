@@ -58,3 +58,15 @@ sources:
     options:
       # 列表搜索后补全详情的条数上限（控制对源站的请求数）
       detail_limit: 6
+
+  swarmholler:
+    # 本地 Swarmholler 目录（个人书库连接器）：读取该目录下已构建的 SQLite 索引
+    # （swarmholler.db / libgen.db / zlib3.db / arxiv.db / papers.db / native_aa.db*）。
+    # 目录不存在或没有索引时返回空结果（不报错）。开放获取条目（arXiv/IACR）提供在线阅读入口，
+    # 其余目录条目仅作为书目信息（不生成下载链接）。
+    enabled: true
+    timeout_ms: 3000
+    rate_limit_rpm: 120
+    options:
+      catalog_dir: /home/zhuangbiaowei/Projects/swarmholler
+      catalog_dir_env: OBS_SWARMHOLLER_DIR

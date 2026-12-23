@@ -21,6 +21,7 @@ BUILTIN_MODULES: tuple[str, ...] = (
     "oapen",
     "standardebooks",
     "shuge",
+    "swarmholler",
 )
 
 ENTRY_POINT_GROUP = "obs.adapters"

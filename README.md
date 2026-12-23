@@ -14,7 +14,7 @@
 | [开发计划.md](开发计划.md) | 里程碑与任务分解、接口契约、测试与评测、风险 |
 | [系统架构.md](系统架构.md) | C4 视图、模块边界、数据流、数据模型、ADRs、演进路径 |
 | [docs/connector-guide.md](docs/connector-guide.md) | 连接器开发指南（半天内新增一个数据源） |
-| [docs/sources/](docs/sources/) | 8 个数据源的许可/条款/字段/访问类型核查记录 |
+| [docs/sources/](docs/sources/) | 9 个数据源的许可/条款/字段/访问类型核查记录 |
 | [docs/adr/](docs/adr/) | 架构决策记录（ADR-0001 ~ 0006） |
 | [docs/phase1-status.md](docs/phase1-status.md) | Phase 1（MVP）完成情况与验收证据 |
 | [后续开发计划.md](后续开发计划.md) | Phase 1 收尾清单、Phase 2 详细计划（M6—M9 + 中文匹配提前）与 Phase 3 预览 |
@@ -155,7 +155,7 @@ open-book-search/
 │  └─ web/                     Next.js 15 Web UI（搜索 / 结果 / 详情 / 数据源）
 ├─ packages/
 │  ├─ core/                    领域模型、归一化、归并、查询规划、排序（纯 Python）
-│  ├─ adapters/                连接器基类、限流/熔断、8 个内置连接器
+│  ├─ adapters/                连接器基类、限流/熔断、9 个内置连接器
 │  ├─ index/                   SearchIndex 端口 + PostgreSQL FTS/trgm 实现
 │  └─ eval/                    评测题库生成器、指标、回归 CLI、归并评测
 ├─ config/                     sources.yaml / ranking.yaml / resolve.yaml / aliases.yaml（译名与作者别名表）
@@ -166,7 +166,7 @@ open-book-search/
 └─ Makefile
 ```
 
-## 内置数据源（8 个）
+## 内置数据源（9 个）
 
 | ID | 名称 | 类型 | 能力 | 访问类型 |
 | --- | --- | --- | --- | --- |
@@ -178,8 +178,14 @@ open-book-search/
 | `oapen` | OAPEN Library | 开放学术 | OAI-PMH 批量同步 | 免费下载 |
 | `standardebooks` | Standard Ebooks | 公共版权书库 | OPDS 批量同步（需凭据） | 免费下载 |
 | `shuge` | 书格 | 中文古籍 | 实时 | 在线阅读 |
+| `swarmholler` | Swarmholler 本地目录 | 个人书库 | 本地 SQLite 索引实时检索（无需网络） | arXiv/IACR 在线阅读；其余目录仅书目信息 |
 
 核查记录与字段映射见 `docs/sources/<id>.md`；新增数据源见 `docs/connector-guide.md`。
+
+> **Swarmholler 本地目录**：`swarmholler` 连接器读取 `OBS_SWARMHOLLER_DIR`（默认 `/home/zhuangbiaowei/Projects/swarmholler`）
+> 下已构建的 SQLite 索引（`swarmholler.db` / `libgen.db` / `zlib3.db` / `arxiv.db` / `papers.db` / `native_aa.db*`）；
+> 目录中暂无索引文件时该源返回空结果（不报错）。开放获取条目（arXiv / IACR ePrint）提供在线阅读入口，
+> 其余目录条目仅作为书目信息，不生成下载链接（见 `docs/sources/swarmholler.md`）。
 
 ## 评测
 

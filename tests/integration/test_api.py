@@ -703,6 +703,47 @@ async def test_multilingual_search_prefers_input_language_then_access_tier(conta
 
 
 @pytest.mark.asyncio
+async def test_swarmholler_local_catalog_results_are_ingested_and_searchable(container, client, tmp_path):
+    """本地 Swarmholler 索引：arXiv 开放条目给在线阅读入口，Z-Library 条目仅书目信息（无下载链接）。"""
+    from tests.helpers import build_swarmholler_catalog
+
+    catalog_dir = build_swarmholler_catalog(tmp_path / "swarmholler")
+    for adapter in container.registry.live():
+        if adapter.source_id == "swarmholler":
+            adapter.config.options["catalog_dir"] = str(catalog_dir)
+            adapter.config.options["catalog_dir_env"] = None
+            adapter._catalog_rows_cache = None  # type: ignore[attr-defined]
+        else:
+            adapter.config.enabled = False
+
+    arxiv_response = await client.get("/api/v1/search", params={"q": "Attention Is All You Need"})
+    assert arxiv_response.status_code == 200
+    payload = arxiv_response.json()
+    assert payload["partial"] is False
+    assert len(payload["results"]) == 1
+    item = payload["results"][0]
+    assert item["title"] == "Attention Is All You Need"
+    assert item["source_ids"] == ["swarmholler"]
+    assert item["primary_access"]["access_type"] == "free_online_read"
+    assert item["primary_access"]["url"] == "https://arxiv.org/abs/2101.00001"
+
+    # Z-Library 快照条目：仅书目信息（没有任何下载/阅读入口）
+    zlib_response = await client.get("/api/v1/search", params={"q": "Pride and Prejudice"})
+    assert zlib_response.status_code == 200
+    zlib_items = zlib_response.json()["results"]
+    assert [r["title"] for r in zlib_items] == ["Pride and Prejudice"]
+    assert zlib_items[0]["access_points"] == []
+    assert zlib_items[0]["primary_access"] is None
+    assert zlib_items[0]["available_formats"] == ["epub"]
+
+    detail = await client.get(f"/api/v1/works/{zlib_items[0]['work_id']}")
+    assert detail.status_code == 200
+    body = detail.json()
+    assert {s["source_id"] for s in body["metadata_sources"]} == {"swarmholler"}
+    assert body["metadata_sources"][0]["name"] == "Swarmholler 本地目录"
+
+
+@pytest.mark.asyncio
 async def test_access_type_and_format_filters(container, client):
     disable_live_network(container)
     await container.ingest.ingest_records([_pride_gutenberg(), _pride_openlibrary()])
@@ -781,7 +822,7 @@ async def test_sources_endpoint_exposes_manifests_and_health(client):
     response = await client.get("/api/v1/sources")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["count"] == 8
+    assert payload["count"] == 9
     by_id = {source["id"]: source for source in payload["sources"]}
     assert by_id["gutenberg"]["supports_live_search"] is True
     assert by_id["doab"]["supports_bulk_sync"] is True

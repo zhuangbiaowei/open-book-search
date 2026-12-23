@@ -5,10 +5,10 @@ from obs_adapters.registry import AdapterRegistry, load_builtin_adapters
 from obs_core.models import AccessType
 
 
-def test_builtin_registry_loads_eight_sources() -> None:
+def test_builtin_registry_loads_nine_sources() -> None:
     registry = load_builtin_adapters({})
     adapters = registry.all()
-    assert len(adapters) == 8
+    assert len(adapters) == 9
     ids = {adapter.source_id for adapter in adapters}
     assert ids == {
         "gutenberg",
@@ -19,6 +19,7 @@ def test_builtin_registry_loads_eight_sources() -> None:
         "oapen",
         "standardebooks",
         "shuge",
+        "swarmholler",
     }
 
 

@@ -2,6 +2,28 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.4.2 — 集成 Swarmholler 本地目录连接器
+
+> 背景：`/home/zhuangbiaowei/Projects/swarmholler` 目录当前**只有代码与文档（556K），没有任何索引数据库或数据文件**
+> （`*.db`、`data/`、`aa-index/`、`downloads/` 均在其 `.gitignore` 中且不存在）。因此新增本地目录连接器：
+> 只要在该目录（或 `OBS_SWARMHOLLER_DIR` 指定的目录）放置/构建 Swarmholler 的 SQLite 索引，OBS 搜索即自动纳入，无需重启。
+
+- 新增内置连接器 **`swarmholler`**（`packages/adapters/obs_adapters/swarmholler.py`，类型 `personal_library`，不联网）：
+  - 读取 `swarmholler.db`（books+FTS `words`）、`libgen.db`（books+FTS `terms`）、`zlib3.db`（books+FTS `terms`，含 `isbns` JSON → ISBN 抽取）、
+    `arxiv.db`（papers+FTS `terms`）、`papers.db`（IACR ePrint）、`native_aa.db*`（items+`dois`+FTS `terms`）；存在哪个读哪个，都没有时返回空结果不报错；
+  - 本地 SQLite 只读连接（`mode=ro`），FTS5 前缀匹配（每个 token 加 `*`，支持中文整段与前缀如 `史记` → `史记菁华录`），在线程池中执行；
+  - 字段映射：title/author/year/lang/format/ISBN/DOI，`source_record_id = <catalog>:<id>`；
+  - **访问类型策略（遵循产品规划“尊重知识产权”）**：arXiv / IACR ePrint（开放获取）→ `free_online_read`（`arxiv.org/abs/<id>`、`eprint.iacr.org/<key>`）；
+    `native_aa` 有 DOI → `metadata_only`（`doi.org/<doi>` 书目页）；Z-Library / LibGen 等非开放目录条目**仅作为书目信息，不生成下载链接**；
+    `swarmholler.db` 中 Gutenberg 行（`source_id<0`）跳过（已由 `gutenberg` 连接器官方目录覆盖）；
+  - 配置：`config/sources.yaml` 的 `swarmholler.options.catalog_dir`（默认 `/home/zhuangbiaowei/Projects/swarmholler`），
+    可用 `options.catalog_dir_env`（默认 `OBS_SWARMHOLLER_DIR`）覆盖；支持 DOI 精确查询（`native_aa` 的 `dois` 表）。
+- 注册与文档：`registry/index.json` 收录第 9 个内置连接器（`review.status=approved`）；新增 `docs/sources/swarmholler.md`；
+  README/系统架构/连接器指南/注册表文档同步为 9 个内置连接器；`.env.example` 增加 `OBS_SWARMHOLLER_DIR`。
+- 测试：新增 `tests/adapters/test_swarmholler.py`（空目录、跨 6 类目录映射、中文 FTS、arXiv/IACR 在线阅读入口、DOI 查询、
+  去重/分页、损坏数据库容错、环境变量覆盖目录）；集成测试验证本地目录结果落库、arXiv 给出 `free_online_read`、Z-Library 条目为无入口的仅书目信息。
+  共 **111** 个单元+连接器契约测试、**36** 个 PostgreSQL 集成测试、E2E 6/6。
+
 ## 0.4.1 — 数据源降级体验修复（不再误报“数据源不可用”）
 
 ### 问题
