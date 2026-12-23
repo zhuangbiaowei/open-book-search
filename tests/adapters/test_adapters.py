@@ -45,18 +45,106 @@ async def test_gutenberg_search_maps_formats_and_access_points():
     assert all(ap.url.startswith("https://www.gutenberg.org/") for ap in first.access_points)
 
 
+CATALOG_CSV_TEXT = """Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves
+1342,Text,1998-07-01,Pride and Prejudice,en,"Austen, Jane, 1775-1817","Courtship -- Fiction; England -- Fiction",PR,Best Books
+11,Text,1991-10-01,"Alice's Adventures in Wonderland",en,"Carroll, Lewis","Fantasy; Children's literature",PZ,Children's Literature
+77,Sound,2003-01-01,A Sound Book,en,"Doe, Jane",Music,,Music
+78,Text,2004-01-01,,en,X,,,,
+79,Text,2004-01-01,Multi Language Book,en; fr,"Doe, Jane; Roe, Richard","Fiction; Unknown",,,
+"""
+
+
 @pytest.mark.asyncio
 async def test_gutenberg_sync_metadata_pagination():
     payload = fixture_json("gutendex_search.json")
     with respx.mock(assert_all_called=False) as mock:
         mock.get("https://gutendex.com/books/").mock(return_value=httpx.Response(200, json=payload))
-        adapter = _adapter(GutenbergAdapter)
+        adapter = _adapter(GutenbergAdapter, options={"sync_backend": "gutendex"})
         batch = await adapter.sync_metadata(None)
         await adapter.aclose()
 
     assert len(batch.records) == 2
     assert batch.next_cursor == "2"
     assert batch.done is False
+
+
+@pytest.mark.asyncio
+async def test_gutenberg_catalog_csv_sync_maps_rows_filters_and_paginates(tmp_path):
+    csv_url = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv"
+    cache_path = tmp_path / "pg_catalog.csv"
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get(csv_url).mock(return_value=httpx.Response(200, text=CATALOG_CSV_TEXT))
+        adapter = _adapter(
+            GutenbergAdapter,
+            options={
+                "catalog_csv_url": csv_url,
+                "catalog_cache_path": str(cache_path),
+                "catalog_batch_size": 2,
+            },
+        )
+        try:
+            first = await adapter.sync_metadata(None)
+            assert first.done is False
+            assert first.next_cursor == "csv:2"
+            assert [record.source_record_id for record in first.records] == ["1342", "11"]
+            record = first.records[0]
+            assert record.title == "Pride and Prejudice"
+            assert record.authors == ["Austen, Jane, 1775-1817"]
+            assert record.language == "en"
+            assert record.subjects == ["Courtship -- Fiction", "England -- Fiction"]
+            assert record.formats == [Format.EPUB, Format.HTML, Format.MOBI, Format.TXT]
+            assert all(ap.access_type is AccessType.FREE_DOWNLOAD for ap in record.access_points)
+            urls = [ap.url for ap in record.access_points]
+            assert "https://www.gutenberg.org/ebooks/1342.epub3.images" in urls
+            assert "https://www.gutenberg.org/ebooks/1342.kf8.images" in urls
+            assert "https://www.gutenberg.org/ebooks/1342.txt.utf-8" in urls
+            assert record.source_url == "https://www.gutenberg.org/ebooks/1342"
+            assert record.cover_url and "pg1342.cover.medium.jpg" in record.cover_url
+            assert record.metadata_license == "public_domain"
+            assert record.extra["catalog"] == "pg_catalog.csv"
+
+            # 第二批：跳过音频与空书名，语言取第一个，Unknown 主题被过滤，读到末尾即 done
+            second = await adapter.sync_metadata(first.next_cursor)
+            assert second.done is True
+            assert second.next_cursor is None
+            assert [record.source_record_id for record in second.records] == ["79"]
+            multi = second.records[0]
+            assert multi.language == "en"
+            assert multi.authors == ["Doe, Jane", "Roe, Richard"]
+            assert multi.subjects == ["Fiction"]
+
+            # 缓存生效：第二批不再发起网络请求
+            assert route.call_count == 1
+            assert cache_path.exists()
+        finally:
+            await adapter.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gutenberg_catalog_csv_wrong_type_query_returns_all_and_redownloads_when_ttl_zero(tmp_path):
+    csv_url = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv"
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get(csv_url).mock(return_value=httpx.Response(200, text=CATALOG_CSV_TEXT))
+        adapter = _adapter(
+            GutenbergAdapter,
+            options={
+                "catalog_csv_url": csv_url,
+                "catalog_cache_path": str(tmp_path / "catalog.csv"),
+                "catalog_batch_size": 200,
+                "catalog_cache_ttl_hours": 0,
+            },
+        )
+        try:
+            batch = await adapter.sync_metadata(None)
+            assert batch.done is True
+            assert [record.source_record_id for record in batch.records] == ["1342", "11", "79"]
+            # legacy 数字游标（旧 Gutendex 页码）不再续用，从 CSV 头开始
+            legacy = await adapter.sync_metadata("6")
+            assert legacy.done is True
+            assert len(legacy.records) == 3
+            assert route.call_count == 2  # ttl=0 → 每次都重新下载
+        finally:
+            await adapter.aclose()
 
 
 @pytest.mark.asyncio

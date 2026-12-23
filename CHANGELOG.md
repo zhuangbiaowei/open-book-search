@@ -2,6 +2,17 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.3.1 — Gutenberg 官方目录 CSV 批量同步
+
+- `gutenberg` 连接器的批量同步默认改用 Project Gutenberg 官方目录 CSV（`https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv`，约 21MB），不再依赖第三方 Gutendex：
+  - 流式下载 + 本地缓存（默认 24h，`options.catalog_cache_path` / `catalog_cache_ttl_hours`）；
+  - 按行偏移分页（游标 `csv:<offset>`，`options.catalog_batch_size` 默认 200）；旧数字页码游标自动忽略并从 CSV 头开始（幂等 upsert）；
+  - 仅保留 `Type` 含 `Text` 的行；映射 `Text# → source_record_id`、`Title/Authors/Language/Subjects`，并生成 4 个 `free_download` 入口（EPUB/HTML/MOBI/TXT）、`source_url` 与封面 URL；`Issued` 仅入 `extra` 不作为 `published_year`；
+  - 保留 `options.sync_backend: gutendex` 以切回 Gutendex 分页；实时搜索仍使用 Gutendex（失败时 `partial=true`，但本地官方目录记录仍可检索）。
+- 测试：新增官方 CSV 映射/过滤/分页/缓存 TTL 与游标兼容性适配器测试（共 96 个单元+连接器契约测试）。
+- 实测：download 21MB、3 批 600 条（游标 csv:615）、新增 534 个 Work；`alice adventures wonderland` 经 gutenberg + openlibrary 归并为一条结果并给出 gutenberg.org 免费下载入口。
+- 文档：`docs/sources/gutenberg.md` 增加 CSV 列映射、配置、缓存与已知限制说明。
+
 ## 0.3.0 — M7 Connector Registry 与配置化 + M8 健康监测与批量同步
 
 ### M7 Registry 与配置化

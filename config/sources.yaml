@@ -5,6 +5,14 @@ sources:
     enabled: true
     timeout_ms: 8000
     rate_limit_rpm: 60
+    options:
+      # 批量同步默认使用 Project Gutenberg 官方目录 CSV（pg_catalog.csv），
+      # 不依赖第三方 Gutendex；实时搜索仍使用 Gutendex。
+      sync_backend: catalog_csv
+      catalog_csv_url: https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv
+      catalog_batch_size: 200
+      catalog_cache_ttl_hours: 24
+      # catalog_cache_path: /tmp/obs_gutenberg_pg_catalog.csv
 
   openlibrary:
     enabled: true

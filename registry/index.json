@@ -7,7 +7,7 @@
       "name": "Project Gutenberg",
       "version": "0.1.0",
       "kind": "public_domain",
-      "description": "Project Gutenberg 公共版权电子书目录（经 Gutendex API 访问）。",
+      "description": "Project Gutenberg 公共版权电子书目录：实时搜索经 Gutendex API，批量同步默认使用官方目录 CSV（pg_catalog.csv）。",
       "origin": "builtin",
       "package": "obs-adapters",
       "contributor": "open-book-search",

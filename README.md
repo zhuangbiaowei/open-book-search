@@ -161,7 +161,7 @@ open-book-search/
 
 | ID | 名称 | 类型 | 能力 | 访问类型 |
 | --- | --- | --- | --- | --- |
-| `gutenberg` | Project Gutenberg（Gutendex） | 公共版权书库 | 实时 + 分页同步 | 免费下载 |
+| `gutenberg` | Project Gutenberg | 公共版权书库 | 实时（Gutendex）+ 官方目录 CSV 批量同步 | 免费下载 |
 | `openlibrary` | Open Library | 数字图书馆 | 实时 | 在线阅读 / 借阅 / 仅书目 |
 | `internetarchive` | Internet Archive | 数字图书馆 | 实时 | 免费下载 / 借阅 / 未确认 |
 | `googlebooks` | Google Books | 图书元数据 | 实时 | 在线阅读 / 购买 / 仅书目 |
