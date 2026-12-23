@@ -1,5 +1,6 @@
-# 图书译名 / 别名表（开发计划 M9′）
-# 作用：
+# 图书译名 / 别名表 / 多语言书名对照（开发计划 M9′ + 跨语言检索需求）
+# 作用（同一组内的所有写法互为别名，不区分 canonical 与 alias 方向）：
+#   0) 跨语言召回：输入 Bible/圣经/聖經/聖書/Biblia 任一种写法，都能召回所有语言译本；
 #   1) 查询扩展：用户搜「论自由」时，可匹配到标题为 "On Liberty" 的记录（反之亦然）；
 #   2) 归并：标题/作者命中同一别名组视为同一著作/作者；
 #   3) 相关性门控与排序：查询变体逐一与候选标题比较。
@@ -41,6 +42,27 @@ titles:
     aliases: ["神曲", "神曲·地狱篇", "La Divina Commedia"]
   - canonical: "The Republic"
     aliases: ["理想国", "理想國"]
+  # —— 多语言经典（跨语言检索：输入任一写法，召回所有语言译本）——
+  - canonical: "Bible"
+    aliases: ["Biblia", "Bibel", "Bibbia", "Bijbel", "Bíblia", "Biblia Sacra", "圣经", "聖經", "聖書", "圣书", "バイブル", "Библия", "Біблія", "الكتاب المقدس", "بايبل"]
+  - canonical: "The Little Prince"
+    aliases: ["小王子", "Le Petit Prince", "Der kleine Prinz", "El principito", "Il Piccolo Principe", "星の王子さま"]
+  - canonical: "Don Quixote"
+    aliases: ["堂吉诃德", "堂吉訶德", "Don Quijote", "Don Quijote de la Mancha", "ドン・キホーテ", "Дон Кихот"]
+  - canonical: "War and Peace"
+    aliases: ["战争与和平", "戰爭與和平", "Война и мир", "Guerra y paz", "Krieg und Frieden", "La Guerre et la Paix"]
+  - canonical: "Crime and Punishment"
+    aliases: ["罪与罚", "罪與罰", "Преступление и наказание", "Schuld und Sühne", "Crimen y castigo", "Crime et Châtiment"]
+  - canonical: "Anna Karenina"
+    aliases: ["安娜·卡列尼娜", "安娜·卡列妮娜", "Анна Каренина"]
+  - canonical: "Les Misérables"
+    aliases: ["悲惨世界", "悲慘世界", "Los Miserables", "Les Miserables"]
+  - canonical: "The Odyssey"
+    aliases: ["奥德赛", "奧德賽", "奥德修纪", "Ὀδύσσεια", "Odissea", "L'Odyssée", "Odisea"]
+  - canonical: "The Iliad"
+    aliases: ["伊利亚特", "伊利亞特", "伊里亚特", "Ἰλιάς", "Ilias", "L'Iliade", "La Ilíada"]
+  - canonical: "The Divine Comedy"
+    aliases: ["神曲", "神曲·地狱篇", "La Divina Commedia", "Divina Commedia", "Göttliche Komödie", "Divine Comedy"]
   - canonical: "Meditations"
     aliases: ["沉思录", "沉思錄", "马上沉思录"]
 

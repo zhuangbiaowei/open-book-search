@@ -192,6 +192,76 @@ async def test_openlibrary_maps_ebook_access_to_access_types():
 
 
 @pytest.mark.asyncio
+async def test_openlibrary_uses_multilingual_alternatives_in_query():
+    payload = {"numFound": 0, "docs": []}
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://openlibrary.org/search.json").mock(
+            return_value=httpx.Response(200, json=payload)
+        )
+        adapter = _adapter(OpenLibraryAdapter)
+        await adapter.search(AdapterQuery(title="Bible", alternatives=("聖經", "聖書", "Biblia")))
+        await adapter.aclose()
+    sent = route.calls[0].request.url.params["q"]
+    assert sent.startswith('title:("Bible"')
+    for expected in ('"聖經"', '"聖書"', '"Biblia"'):
+        assert expected in sent
+
+
+def test_internetarchive_uses_multilingual_alternatives_in_query():
+    title_query = InternetArchiveAdapter._build_query(
+        AdapterQuery(title="Bible", alternatives=("聖經", "Biblia"))
+    )
+    assert "title:(Bible)" in title_query
+    assert "title:(聖經)" in title_query
+    assert "title:(Biblia)" in title_query
+    assert title_query.endswith("AND mediatype:texts")
+
+    text_query = InternetArchiveAdapter._build_query(
+        AdapterQuery(text="Bible", alternatives=("Biblia",))
+    )
+    assert text_query.startswith(
+        "((title:(Bible) OR creator:(Bible)) OR (title:(Biblia) OR creator:(Biblia)))"
+    )
+
+
+@pytest.mark.asyncio
+async def test_openlibrary_supplements_cjk_translations_when_alternatives_include_cjk():
+    primary = {
+        "numFound": 2,
+        "docs": [
+            {"key": "/works/OL_EN_1", "title": "The Bible", "author_name": ["Various"], "language": ["eng"], "ebook_access": "no_ebook"},
+        ],
+    }
+    supplement = {
+        "numFound": 2,
+        "docs": [
+            {"key": "/works/OL_ZH_1", "title": "聖經", "author_name": ["Various"], "language": ["chi"], "ebook_access": "no_ebook"},
+            {"key": "/works/OL_EN_1", "title": "The Bible", "author_name": ["Various"], "language": ["eng"], "ebook_access": "no_ebook"},
+        ],
+    }
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://openlibrary.org/search.json").mock(
+            side_effect=[httpx.Response(200, json=primary), httpx.Response(200, json=supplement)]
+        )
+        adapter = _adapter(OpenLibraryAdapter)
+        result = await adapter.search(
+            AdapterQuery(text="Bible", alternatives=("聖經", "聖書", "Biblia"))
+        )
+        await adapter.aclose()
+
+    assert route.call_count == 2
+    queries = [str(call.request.url.params.get("q", "")) for call in route.calls]
+    assert any("Bible" in q and "Biblia" in q for q in queries)
+    supplement_queries = [q for q in queries if q.startswith("title:(")]
+    assert supplement_queries, queries
+    assert "聖經" in supplement_queries[0] and "聖書" in supplement_queries[0]
+    # 主查询 + 补充查询合并去重
+    assert [record.source_record_id for record in result.records] == ["OL_EN_1", "OL_ZH_1"]
+    assert result.records[1].title == "聖經"
+    assert result.records[1].language == "zh"
+
+
+@pytest.mark.asyncio
 async def test_openlibrary_isbn_search_uses_isbn_param():
     payload = fixture_json("openlibrary_search.json")
     with respx.mock(assert_all_called=False) as mock:

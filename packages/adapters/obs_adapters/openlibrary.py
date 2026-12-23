@@ -8,6 +8,8 @@ library_borrow；其余 → metadata_only），不推断。
 
 from __future__ import annotations
 
+import asyncio
+import re
 from typing import Any
 
 from obs_core.models import (
@@ -27,6 +29,7 @@ from obs_core.zh import chinese_variants
 from obs_adapters.base import BaseAdapter
 
 API_BASE = "https://openlibrary.org"
+_CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]")
 
 MANIFEST = AdapterManifest(
     id="openlibrary",
@@ -162,15 +165,28 @@ class OpenLibraryAdapter(BaseAdapter):
         )
 
     @staticmethod
-    def _field_variants(field: str, value: str) -> str:
-        """字段查询的简繁变体：`title:("國史大綱" OR "国史大纲")`。"""
-        quoted = [f'"{variant.replace(chr(34), " ")}"' for variant in chinese_variants(value)]
+    def _expand_values(values: list[str]) -> list[str]:
+        """展开简繁变体并去重（保持顺序）：[value, *alternatives] → 变体列表。"""
+        result: list[str] = []
+        for value in values:
+            if not value:
+                continue
+            for variant in chinese_variants(value):
+                cleaned = variant.replace(chr(34), " ").strip()
+                if cleaned and cleaned not in result:
+                    result.append(cleaned)
+        return result
+
+    @classmethod
+    def _field_variants(cls, field: str, value: str, alternatives: tuple[str, ...] = ()) -> str:
+        """字段查询的多语言/简繁变体：`title:("Bible" OR "聖經" OR "Biblia" ...)`。"""
+        quoted = [f'"{variant}"' for variant in cls._expand_values([value, *alternatives])]
         return f"{field}:(" + " OR ".join(quoted) + ")"
 
-    @staticmethod
-    def _text_variants(value: str) -> str:
-        """自由文本的简繁变体：`国史大纲 OR 國史大綱`（不加引号，保留多词 AND 语义）。"""
-        return " OR ".join(chinese_variants(value))
+    @classmethod
+    def _text_variants(cls, value: str, alternatives: tuple[str, ...] = ()) -> str:
+        """自由文本的多语言/简繁变体：`Bible OR 聖經 OR Biblia`（不加引号，保留多词语义）。"""
+        return " OR ".join(cls._expand_values([value, *alternatives]))
 
     async def search(self, query: AdapterQuery) -> AdapterSearchResult:
         params: dict[str, Any] = {
@@ -185,23 +201,77 @@ class OpenLibraryAdapter(BaseAdapter):
         elif query.doi:
             return AdapterSearchResult(source_id=self.source_id, records=[])
         elif query.title:
-            params["q"] = self._field_variants("title", query.title)
+            params["q"] = self._field_variants("title", query.title, query.alternatives)
         elif query.author:
-            params["q"] = self._field_variants("author", query.author)
+            params["q"] = self._field_variants("author", query.author, query.alternatives)
         elif query.publisher:
             params["publisher"] = query.publisher
         elif query.keyword():
-            params["q"] = self._text_variants(query.keyword())
+            params["q"] = self._text_variants(query.keyword(), query.alternatives)
         else:
             return AdapterSearchResult(source_id=self.source_id, records=[])
 
-        data = await self._get_json(f"{self._base}/search.json", params=params)
+        # 多语言补充查询：当别名扩展包含中日韩译文（如 Bible → 聖經/聖書/バイブル）时，
+        # 并行追加一次「标题限定」查询，避免宽泛排序把中日韩译本埋在数百页之后。
+        base_value = query.title or query.author or query.keyword()
+        cjk_variants = [
+            variant
+            for variant in self._expand_values([base_value, *query.alternatives])
+            if _CJK_RE.search(variant)
+        ] if base_value else []
+        cjk_variants = cjk_variants[:12]
+
+        main_coro = self._get_json(f"{self._base}/search.json", params=params)
+        supplement_docs: list[dict[str, Any]] = []
+        if cjk_variants:
+            supplement_params: dict[str, Any] = {
+                "q": "title:(" + " OR ".join(f'"{variant}"' for variant in cjk_variants) + ")",
+                "limit": int(self.config.option("cjk_supplement_limit", 12)),
+                "fields": _FIELDS,
+            }
+            outcomes = await asyncio.gather(
+                main_coro,
+                self._get_json(f"{self._base}/search.json", params=supplement_params),
+                return_exceptions=True,
+            )
+            main_result, supplement_result = outcomes[0], outcomes[1]
+            if isinstance(main_result, BaseException):
+                if isinstance(supplement_result, BaseException):
+                    raise main_result
+                data = supplement_result
+            else:
+                data = main_result
+            if not isinstance(supplement_result, BaseException):
+                supplement_docs = list((supplement_result or {}).get("docs") or [])
+        else:
+            data = await main_coro
+
+        main_docs = list(data.get("docs") or [])
         prefer_isbn = query.isbn13 or query.isbn10
-        records = [
+        main_records = [
             self._map(doc, prefer_isbn=prefer_isbn)
-            for doc in data.get("docs") or []
+            for doc in main_docs
             if doc.get("key") and doc.get("title")
         ]
+        main_keys = {str(doc.get("key")) for doc in main_docs}
+        supplement_records = [
+            self._map(doc, prefer_isbn=prefer_isbn)
+            for doc in supplement_docs
+            if doc.get("key") and doc.get("title") and str(doc.get("key")) not in main_keys
+        ]
+        # 语言多样性：把补充查询（中日韩译文）按「每个语言取第一条」插入前部，
+        # 避免被网关的「每源采纳上限」截断；最终顺序由 Ranker 的输入语言/获取方式优先级重排。
+        picked_supplement: list[AdapterRecord] = []
+        seen_supplement_langs: set[str] = set()
+        for record in supplement_records:
+            language = record.language or ""
+            if language in seen_supplement_langs:
+                continue
+            seen_supplement_langs.add(language)
+            picked_supplement.append(record)
+            if len(picked_supplement) >= 4:
+                break
+        records = main_records[:3] + picked_supplement + [record for record in main_records[3:]]
         return AdapterSearchResult(
             source_id=self.source_id, records=records, total=data.get("numFound")
         )

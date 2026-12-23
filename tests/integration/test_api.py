@@ -146,9 +146,10 @@ async def test_ingest_dedupes_same_work_and_search_returns_single_result(contain
     assert set(item["source_ids"]) == {"gutenberg", "openlibrary"}
     assert item["access_summary"]["free_download"] == 1
     assert item["access_summary"]["free_online_read"] == 1
-    assert item["primary_access"]["access_type"] == "free_download"
+    # 获取方式优先级：在线阅读 > 免费下载（同一著作同时有两种入口时主入口选在线阅读）
+    assert item["primary_access"]["access_type"] == "free_online_read"
     assert item["available_formats"] == ["epub"]
-    assert payload["rank_config_version"] == "v1"
+    assert payload["rank_config_version"] == "v2"
     assert payload["timings_ms"]["total"] >= 0
 
 
@@ -164,7 +165,7 @@ async def test_isbn_search_marks_matched_edition_and_detail_expands_versions(con
     assert len(payload["results"]) == 1
     result = payload["results"][0]
     assert result["score"]["identifier_exact"] is True
-    assert result["score"]["version"] == "v1"
+    assert result["score"]["version"] == "v2"
     assert result["matched_edition_id"] == results[1].edition_id
 
     detail = await client.get(f"/api/v1/works/{work_id}")
@@ -587,6 +588,102 @@ async def test_author_pinyin_and_alias_matching_across_scripts(container, client
     assert response.status_code == 200
     titles = [item["title"] for item in response.json()["results"]]
     assert "The Art of War" in titles
+
+
+@pytest.mark.asyncio
+async def test_multilingual_search_prefers_input_language_then_access_tier(container, client):
+    """输入英文 Bible：先英文版（在线阅读 > 下载 > 仅书目），再其它语言译本（聖經 / Biblia）。"""
+    disable_live_network(container)
+    records = [
+        AdapterRecord(
+            source_id="openlibrary",
+            source_record_id="OL_BIBLE_EN_META",
+            title="Bible",
+            authors=[],
+            language="en",
+            access_points=[
+                AdapterAccessPoint(
+                    access_type=AccessType.METADATA_ONLY,
+                    url="https://openlibrary.org/works/OL_BIBLE_EN_META",
+                )
+            ],
+            metadata_license="cc0",
+        ),
+        AdapterRecord(
+            source_id="gutenberg",
+            source_record_id="999001",
+            title="Bible",
+            authors=[],
+            language="en",
+            access_points=[
+                AdapterAccessPoint(
+                    access_type=AccessType.FREE_DOWNLOAD,
+                    url="https://www.gutenberg.org/ebooks/999001.epub3.images",
+                    format=Format.EPUB,
+                )
+            ],
+            metadata_license="public_domain",
+        ),
+        AdapterRecord(
+            source_id="internetarchive",
+            source_record_id="bible-en-read",
+            title="Bible",
+            authors=[],
+            language="en",
+            access_points=[
+                AdapterAccessPoint(
+                    access_type=AccessType.FREE_ONLINE_READ,
+                    url="https://archive.org/details/bible-en-read",
+                )
+            ],
+            metadata_license="cc0_or_item_license",
+        ),
+        AdapterRecord(
+            source_id="openlibrary",
+            source_record_id="OL_BIBLE_ZH",
+            title="聖經",
+            authors=[],
+            language="zh",
+            access_points=[
+                AdapterAccessPoint(
+                    access_type=AccessType.FREE_ONLINE_READ,
+                    url="https://archive.org/details/bible-zh",
+                )
+            ],
+            metadata_license="cc0",
+        ),
+        AdapterRecord(
+            source_id="openlibrary",
+            source_record_id="OL_BIBLIA",
+            title="Biblia",
+            authors=[],
+            language="es",
+            access_points=[
+                AdapterAccessPoint(
+                    access_type=AccessType.METADATA_ONLY,
+                    url="https://openlibrary.org/works/OL_BIBLIA",
+                )
+            ],
+            metadata_license="cc0",
+        ),
+    ]
+    await container.ingest.ingest_records(records)
+
+    response = await client.get("/api/v1/search", params={"q": "Bible"})
+    assert response.status_code == 200
+    items = response.json()["results"]
+    assert [item["title"] for item in items] == ["Bible", "Bible", "Bible", "聖經", "Biblia"]
+    english_access_types = [item["primary_access"]["access_type"] for item in items[:3]]
+    assert english_access_types == ["free_online_read", "free_download", "metadata_only"]
+    assert all(item["languages"] == ["en"] for item in items[:3])
+    assert items[3]["languages"] == ["zh"]
+    assert items[4]["languages"] == ["es"]
+
+    # 输入中文「聖經」：中文版排最前
+    zh_response = await client.get("/api/v1/search", params={"q": "聖經"})
+    zh_items = zh_response.json()["results"]
+    assert zh_items[0]["title"] == "聖經"
+    assert zh_items[0]["languages"] == ["zh"]
 
 
 @pytest.mark.asyncio

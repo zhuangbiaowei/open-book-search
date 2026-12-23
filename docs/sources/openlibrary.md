@@ -35,6 +35,15 @@
 | `subject[]` | `subjects`（取前 10 条） |
 | `cover_i` | `cover_url = https://covers.openlibrary.org/b/id/{cover_i}-M.jpg` |
 
+## 多语言与简繁查询（实现说明）
+
+- 查询词由 `chinese_variants()`（简繁）与 `AdapterQuery.alternatives`（别名/多语言译名）共同展开：
+  字段查询形如 `title:("Bible" OR "圣经" OR "聖經" OR "聖書" OR "Biblia" ...)`，自由文本形如 `A OR B OR ...`。
+- **中日韩译文补充查询**：当展开后的变体包含中日韩文字时，除主查询外并行追加一次
+  `q=title:("圣经" OR "聖經" OR "聖書" OR "圣书" OR "バイブル")`（`limit` 默认 12，见 `options.cjk_supplement_limit`），
+  并按「每种语言取第一条」把补充结果插入返回序列前部，避免被网关的每源采纳上限（默认 8）截断或埋在宽泛排序之后。
+- 实测（`q=Bible`）：补充查询 0.57s 返回 41 条，含 `聖書`(jpn)、`圣经`(chi) 等译本记录。
+
 ## 已知限制
 
 - `/works` 级记录不是具体版本，`edition_key` 未展开；MVP 将每条源记录映射为独立 Edition 挂在归并后的 Work 下。

@@ -147,13 +147,32 @@ class InternetArchiveAdapter(BaseAdapter):
         )
 
     @staticmethod
+    def _all_variants(values: tuple[str, ...] | list[str]) -> list[str]:
+        """展开简繁变体并去重（保持顺序）。"""
+        result: list[str] = []
+        for value in values:
+            if not value:
+                continue
+            for variant in chinese_variants(value):
+                if variant and variant not in result:
+                    result.append(variant)
+        return result
+
+    @staticmethod
     def _variant_group(fields: tuple[str, ...], value: str) -> str:
         """同一取值在各字段上的简繁变体 OR 组（用于提升跨简繁召回）。"""
+        return InternetArchiveAdapter._variant_group_values(fields, [value])
+
+    @staticmethod
+    def _variant_group_values(fields: tuple[str, ...], values: list[str]) -> str:
+        """多个取值（原文 + 别名/多语言译名）在各字段上的变体 OR 组。"""
         parts = [
             f"{field}:({_lucene_quote(variant)})"
             for field in fields
-            for variant in chinese_variants(value)
+            for variant in InternetArchiveAdapter._all_variants(values)
         ]
+        if not parts:
+            return ""
         if len(parts) == 1:
             return parts[0]
         return "(" + " OR ".join(parts) + ")"
@@ -166,21 +185,36 @@ class InternetArchiveAdapter(BaseAdapter):
         if query.isbn10:
             clauses.append(f"isbn:({_lucene_quote(query.isbn10)})")
         if query.title:
-            clauses.append(InternetArchiveAdapter._variant_group(("title",), query.title))
+            clauses.append(
+                InternetArchiveAdapter._variant_group_values(("title",), [query.title, *query.alternatives])
+            )
         if query.author:
-            clauses.append(InternetArchiveAdapter._variant_group(("creator",), query.author))
+            clauses.append(
+                InternetArchiveAdapter._variant_group_values(
+                    ("creator",), [query.author, *query.alternatives]
+                )
+            )
         if query.publisher:
             clauses.append(InternetArchiveAdapter._variant_group(("publisher",), query.publisher))
         if not clauses and query.text:
             # 书目检索只匹配标题/作者字段：Internet Archive 的全字段检索会命中 OCR 全文，
             # 返回大量仅在正文中提及关键词的期刊/论文，与图书检索意图无关。
-            terms = [t for t in query.text.replace('"', " ").split() if t]
-            term_clauses = [
-                InternetArchiveAdapter._variant_group(("title", "creator"), term)
-                for term in terms
-            ]
-            if term_clauses:
-                clauses.append(" AND ".join(term_clauses))
+            # 别名/多语言译名：每种写法作为一组 OR 选项（每个选项内部按词 AND）。
+            text_values = [value for value in (query.text, *query.alternatives) if value]
+            option_clauses: list[str] = []
+            for text_value in text_values:
+                terms = [t for t in text_value.replace('"', " ").split() if t]
+                term_clauses = [
+                    InternetArchiveAdapter._variant_group(("title", "creator"), term)
+                    for term in terms
+                ]
+                if term_clauses:
+                    option_clauses.append(" AND ".join(term_clauses))
+            if option_clauses:
+                if len(option_clauses) == 1:
+                    clauses.append(option_clauses[0])
+                else:
+                    clauses.append("(" + " OR ".join(option_clauses) + ")")
         if not clauses:
             return ""
         clauses.append("mediatype:texts")

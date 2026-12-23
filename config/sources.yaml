@@ -16,7 +16,7 @@ sources:
 
   openlibrary:
     enabled: true
-    timeout_ms: 4000
+    timeout_ms: 6000
     rate_limit_rpm: 60
 
   internetarchive:

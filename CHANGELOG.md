@@ -2,6 +2,28 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.4.0 — 跨语言检索与排序优先级（产品需求对齐）
+
+### 跨语言召回
+
+- **查询语言自动检测**：新增 `obs_core/langdetect.py`（假名→ja、谚文→ko、汉字→zh、西里尔→ru、希腊→el、阿拉伯→ar 等；拉丁字母按停用词判定 en/fr/de/es/it/pt/nl，未命中回退 en），写入 `ParsedQuery.lang_hint`。
+- **多语言书名别名表**：`config/aliases.yaml` 扩至 25 个书名组，新增 `Bible`（↔ 圣经/聖經/聖書/バイブル/Biblia/Bibel/Bibbia/Bijbel/Библия/الكتاب المقدس…）、The Little Prince、Don Quixote、War and Peace、Crime and Punishment、Anna Karenina、Les Misérables，并为 The Odyssey / The Iliad / The Divine Comedy 增补多语种写法；同组写法互为别名，参与本地索引检索、相关性门控、归并与连接器查询。
+- **连接器多语言查询**：`AdapterQuery.alternatives` 随查询传给连接器。Open Library 字段/自由文本查询并入多语言 OR 变体，当变体含中日韩文字时并行追加一次标题限定补充查询（每种语言取一条插入返回前部，避免被「每源采纳上限 8」截断）；Internet Archive 以多语言 OR 选项组查询；Gutendex/书格忽略该字段。
+
+### 排序优先级（产品要求）
+
+- **输入语言优先**：`sort=relevance` 排序层级为 `identifier_exact` → **输入语言命中** → 综合得分。输入 `Bible` 先返回英文版《Bible》，其后是各语言译本（圣经/聖經/聖書/Biblia…）；输入 `圣经/聖經` 先返回中文版。拼音查询（如 `hongloumeng`）按拼音匹配视为语言命中，不受拉丁字母默认判为 en 的影响。
+- **获取方式优先级调整**：`free_online_read` 1.0 > `free_download` 0.9 > `library_borrow` 0.7 > `institutional_subscription` 0.6 > `purchase` 0.55 > `metadata_only` 0.2 > `unknown_entitlement` 0.1；`primary_access`（主入口）与排序使用同一优先级。`sort=availability` 层级为 availability → 输入语言命中 → 综合分。
+- **排序配置 v2**（`config/ranking.yaml`）：weights `match 0.55 / lang 0.20 / availability 0.18 / trust 0.04 / year 0.04 / cost 0.03`；`_lang_fit` 对非输入语言译本给低分（显式 lang=0、检测 hint=0.1、候选无语言信息=0.4）。
+
+### 参数与测试
+
+- `OBS_REQUEST_BUDGET_MS` 默认 1500 → 1800；`config/sources.yaml` openlibrary `timeout_ms` 4000 → 6000（多语言 OR 查询更重）。
+- 评测题库 250 题（`道德经` 增补 Daodejing/Dao De Jing/道德經 别名；仍为 chinese 60 + pinyin 10）。
+- 测试：**104** 个单元 + 连接器契约测试（新增语言检测、Bible 多语言别名、OL/IA 多语言查询、语言优先与获取方式层级、拼音查询层级）；**35** 个 PostgreSQL 集成测试（新增多语言排序端到端：Bible → 英文三档获取方式 → 聖經 → Biblia，聖經 → 中文优先）；Playwright E2E 6/6。
+- 评测（250 题，默认预算）：**Top-5 96.8%**（多次运行 96.8—97.6%）、NDCG@10 0.9011、MRR 0.9166、服务端 p95 **1.69s**（≤2s）；分类 Top-5：title 100%、keyword 100%、author 100%、natural 96.7%、chinese 96.7%、year 90%、isbn 90%、pinyin 90%；报告 `packages/eval/reports/after-bilingual.json`。
+- 真实数据源实测：`Bible` 前 12 条均为英文版（在线阅读/借阅/免费下载），其后为 聖書(ja)、圣经(zh)、Biblia(es/pt/de/la) 等译本；`圣经`/`聖經` 首条为中文版 `Bible / 圣经`。
+
 ## 0.3.1 — Gutenberg 官方目录 CSV 批量同步
 
 - `gutenberg` 连接器的批量同步默认改用 Project Gutenberg 官方目录 CSV（`https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv`，约 21MB），不再依赖第三方 Gutendex：

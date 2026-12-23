@@ -49,6 +49,18 @@ def test_cjk_text_sets_lang_hint() -> None:
     assert "史记" in parsed.terms
 
 
+def test_query_language_detection_hints() -> None:
+    planner = QueryPlanner()
+    assert planner.parse(Query(text="Bible")).lang_hint == "en"
+    assert planner.parse(Query(text="Les Misérables")).lang_hint == "fr"
+    assert planner.parse(Query(text="Die Verwandlung")).lang_hint == "de"
+    assert planner.parse(Query(text="El Quijote")).lang_hint == "es"
+    assert planner.parse(Query(text="Война и мир")).lang_hint == "ru"
+    assert planner.parse(Query(text="バイブル")).lang_hint == "ja"
+    assert planner.parse(Query(text="聖經")).lang_hint == "zh"
+    assert planner.parse(Query(isbn="9780141439518")).lang_hint is None
+
+
 def test_plan_routes_text_query_to_live_capable_sources_only() -> None:
     planner = QueryPlanner()
     parsed = planner.parse(Query(text="pride and prejudice"))

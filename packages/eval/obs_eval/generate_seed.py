@@ -96,7 +96,8 @@ WESTERN: list[dict] = [
 
 CHINESE: list[dict] = [
     {"title": "史记菁华录", "zh_title": "史记", "zh_author": "司马迁", "aliases": ["史记菁华录"]},
-    {"title": "道德经", "zh_title": "道德经", "zh_author": "老子", "aliases": ["Tao Te Ching"]},
+    {"title": "道德经", "zh_title": "道德经", "zh_author": "老子",
+     "aliases": ["Tao Te Ching", "Daodejing", "Dao De Jing", "道德經"]},
     {"title": "论语", "zh_title": "论语", "zh_author": "孔子", "aliases": ["The Analects"]},
     {"title": "红楼梦", "zh_title": "红楼梦", "zh_author": "曹雪芹", "aliases": ["Dream of the Red Chamber"]},
     {"title": "孙子兵法", "zh_title": "孙子兵法", "zh_author": "孙武", "aliases": ["The Art of War"]},

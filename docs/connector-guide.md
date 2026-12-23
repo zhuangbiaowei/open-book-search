@@ -152,6 +152,15 @@ ADAPTER = MySourceAdapter
 - `next_cursor` 会持久化到 `sync_state.cursor`，支持中断续跑（幂等，按 `(source_id, source_record_id)` upsert）。
 - OAI-PMH 协议的数据源可直接继承 `obs_adapters.oai_common.OAIAdapter`，只写 manifest 与 `map_dc`（如需扩展）。
 
+## 4.5 多语言/别名查询（可选能力）
+
+`AdapterQuery.alternatives: tuple[str, ...]` 携带由 `config/aliases.yaml` 展开的别名/译名（如搜索 `Bible` 时包含
+`聖經`、`聖書`、`Biblia` 等）。连接器能力允许时应把它们并入查询以提升跨语言召回：
+
+- Open Library：`title:("Bible" OR "聖經" OR "Biblia" ...)` / 自由文本 `A OR B`；当变体含中日韩文字时并行追加标题限定补充查询；
+- Internet Archive：把每个变体作为 `title:(...) OR creator:(...)` 选项组；
+- 不支持多值查询的源（Gutendex、书格等）忽略 `alternatives` 即可（契约测试不要求使用该字段）。
+
 ## 5. 配置与凭据
 
 `config/sources.yaml`：

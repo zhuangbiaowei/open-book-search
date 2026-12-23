@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterable, Sequence
 
 from obs_core.aliases import EMPTY_ALIASES, AliasTable
+from obs_core.langdetect import detect_language
 from obs_core.models import (
     AdapterManifest,
     Format,
@@ -14,7 +15,6 @@ from obs_core.models import (
     SearchPlan,
 )
 from obs_core.normalize import (
-    is_cjk,
     normalize_doi,
     normalize_isbn,
     normalize_language,
@@ -92,8 +92,11 @@ class QueryPlanner:
             p for p in (parsed.raw_text, parsed.title or "", parsed.author or "", parsed.publisher or "") if p
         )
         parsed.terms = tokenize(text_for_terms)
-        if not parsed.lang and parsed.raw_text and is_cjk(parsed.raw_text):
-            parsed.lang_hint = "zh"
+        if not parsed.lang:
+            detect_source = " ".join(
+                part for part in (parsed.raw_text, parsed.title or "", parsed.author or "") if part
+            )
+            parsed.lang_hint = detect_language(detect_source)
 
         # 别名/译名扩展（config/aliases.yaml）：论自由 → [论自由, On Liberty, ...]
         base_query = parsed.title or parsed.raw_text

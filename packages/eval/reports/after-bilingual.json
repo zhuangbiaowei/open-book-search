@@ -1,0 +1,133 @@
+{
+  "total": 250,
+  "errors": 0,
+  "valid": 250,
+  "top1_hit_rate": 0.876,
+  "top5_hit_rate": 0.968,
+  "ndcg_at_10": 0.9011,
+  "mrr": 0.9166,
+  "partial_rate": 1.0,
+  "latency_ms": {
+    "p50": 1568.1,
+    "p95": 1692.6,
+    "max": 1962.3
+  },
+  "server_latency_ms": {
+    "p50": 1565.5,
+    "p95": 1689.5,
+    "max": 1959
+  },
+  "by_category": {
+    "author": {
+      "count": 30,
+      "top1_hit_rate": 0.6,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 0.8127,
+      "mrr": 0.7844
+    },
+    "chinese": {
+      "count": 60,
+      "top1_hit_rate": 0.9667,
+      "top5_hit_rate": 0.9667,
+      "ndcg_at_10": 0.9597,
+      "mrr": 0.9667
+    },
+    "isbn": {
+      "count": 10,
+      "top1_hit_rate": 0.9,
+      "top5_hit_rate": 0.9,
+      "ndcg_at_10": 0.9,
+      "mrr": 0.9
+    },
+    "keyword": {
+      "count": 40,
+      "top1_hit_rate": 0.875,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 0.8928,
+      "mrr": 0.93
+    },
+    "natural": {
+      "count": 30,
+      "top1_hit_rate": 0.8667,
+      "top5_hit_rate": 0.9667,
+      "ndcg_at_10": 0.8543,
+      "mrr": 0.9111
+    },
+    "pinyin": {
+      "count": 10,
+      "top1_hit_rate": 0.7,
+      "top5_hit_rate": 0.9,
+      "ndcg_at_10": 0.8303,
+      "mrr": 0.7893
+    },
+    "title": {
+      "count": 40,
+      "top1_hit_rate": 1.0,
+      "top5_hit_rate": 1.0,
+      "ndcg_at_10": 0.999,
+      "mrr": 1.0
+    },
+    "year": {
+      "count": 30,
+      "top1_hit_rate": 0.8667,
+      "top5_hit_rate": 0.9,
+      "ndcg_at_10": 0.8234,
+      "mrr": 0.8733
+    }
+  },
+  "failures": [
+    {
+      "id": "q116",
+      "category": "isbn",
+      "top_titles": [
+        "πολιτεία"
+      ]
+    },
+    {
+      "id": "q146",
+      "category": "year",
+      "top_titles": [
+        "Преступление и наказание"
+      ]
+    },
+    {
+      "id": "q147",
+      "category": "year",
+      "top_titles": []
+    },
+    {
+      "id": "q149",
+      "category": "year",
+      "top_titles": []
+    },
+    {
+      "id": "q166",
+      "category": "natural",
+      "top_titles": [
+        "on the art of war sun tzu",
+        "The Art of War & The Prince by Machiavelli",
+        "Sun Tzŭ on the Art of War: The Oldest Military Treatise in the World"
+      ]
+    },
+    {
+      "id": "q214",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q216",
+      "category": "chinese",
+      "top_titles": []
+    },
+    {
+      "id": "q244",
+      "category": "pinyin",
+      "top_titles": [
+        "Household words, No. 26, September 21, 1850 : $b A weekly journal",
+        "Household words, No. 2, April 6, 1850 : $b A weekly journal",
+        "An historical account of all the voyages round the world, performed by English navigators, vol. 4 of 4 : $b Including those lately undertaken by order of His present Majesty. The whole faithfully extracted from the journals of the voyagers"
+      ]
+    }
+  ],
+  "error_details": []
+}

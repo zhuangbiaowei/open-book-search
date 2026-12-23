@@ -129,6 +129,13 @@ curl -s 'http://localhost:8000/api/v1/works/<work_id>'
 - 错误统一为 `{"error": {"code", "message", "details", "trace_id"}}`，如 `OBS-QRY-001`、`OBS-REQ-001`、`OBS-WORK-404`、`OBS-RATE-429`、`OBS-AUTH-001`。
 - 每个响应带 `X-Request-ID` 与 `X-Response-Time-ms` 头。
 
+### 多语言检索与结果排序
+
+- **跨语言召回**：输入任意语言的常见书名（如 `Bible`、`圣经`、`聖經`、`聖書`、`Biblia`），通过 `config/aliases.yaml` 的多语言别名组同时召回所有语言译本；`config/aliases.yaml` 也可扩展（同组内写法互为别名，参与检索、归并、排序）。
+- **输入语言优先**：自动检测查询语言（`Bible` → en；`Les Misérables` → fr；`聖經` → zh；`Война и мир` → ru 等），结果先展示与输入语言一致的版本，再展示其它语言译本；可用 `lang` 参数显式指定。
+- **获取方式优先级**：在线阅读（`free_online_read`）> 可下载电子版（`free_download`）> 借阅/订阅/购买 > 仅提供书目信息（`metadata_only`）> 权利状态未确认。排序权重见 `config/ranking.yaml`（`version: v2`）。
+- 拉丁字母单词查询（如 `Biblia`）无法从拼写判断语种时默认按英语优先，可用 `lang=es` 等显式指定；单一汉字词（如 `聖書`）会按中文（zh）判定，可用 `lang=ja` 指定日文。
+
 运行模式（`OBS_MODE`）：
 
 | 模式 | 行为 |

@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     public_rate_limit_per_minute: int = 120
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
-    request_budget_ms: int = 1500
+    request_budget_ms: int = 1800
     search_candidate_limit: int = 80
     live_records_per_source: int = 8
     query_cache_ttl_seconds: int = 60

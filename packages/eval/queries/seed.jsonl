@@ -182,10 +182,10 @@
 {"id": "q182", "category": "chinese", "query": {"q": "史记 司马迁"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
 {"id": "q183", "category": "chinese", "query": {"title": "史记"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
 {"id": "q184", "category": "chinese", "query": {"q": "想读 史记 这部中国经典著作"}, "expect": {"title_any": ["史记菁华录", "史记菁华录"]}}
-{"id": "q185", "category": "chinese", "query": {"q": "道德经"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
-{"id": "q186", "category": "chinese", "query": {"q": "道德经 老子"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
-{"id": "q187", "category": "chinese", "query": {"title": "道德经"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
-{"id": "q188", "category": "chinese", "query": {"q": "想读 道德经 这部中国经典著作"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
+{"id": "q185", "category": "chinese", "query": {"q": "道德经"}, "expect": {"title_any": ["道德经", "Tao Te Ching", "Daodejing", "Dao De Jing", "道德經"]}}
+{"id": "q186", "category": "chinese", "query": {"q": "道德经 老子"}, "expect": {"title_any": ["道德经", "Tao Te Ching", "Daodejing", "Dao De Jing", "道德經"]}}
+{"id": "q187", "category": "chinese", "query": {"title": "道德经"}, "expect": {"title_any": ["道德经", "Tao Te Ching", "Daodejing", "Dao De Jing", "道德經"]}}
+{"id": "q188", "category": "chinese", "query": {"q": "想读 道德经 这部中国经典著作"}, "expect": {"title_any": ["道德经", "Tao Te Ching", "Daodejing", "Dao De Jing", "道德經"]}}
 {"id": "q189", "category": "chinese", "query": {"q": "论语"}, "expect": {"title_any": ["论语", "The Analects"]}}
 {"id": "q190", "category": "chinese", "query": {"q": "论语 孔子"}, "expect": {"title_any": ["论语", "The Analects"]}}
 {"id": "q191", "category": "chinese", "query": {"title": "论语"}, "expect": {"title_any": ["论语", "The Analects"]}}
@@ -238,8 +238,8 @@
 {"id": "q238", "category": "chinese", "query": {"q": "资治通鉴 司马光"}, "expect": {"title_any": ["资治通鉴", "Zizhi Tongjian"]}}
 {"id": "q239", "category": "chinese", "query": {"title": "资治通鉴"}, "expect": {"title_any": ["资治通鉴", "Zizhi Tongjian"]}}
 {"id": "q240", "category": "chinese", "query": {"q": "想读 资治通鉴 这部中国经典著作"}, "expect": {"title_any": ["资治通鉴", "Zizhi Tongjian"]}}
-{"id": "q241", "category": "pinyin", "query": {"q": "daodejing"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
-{"id": "q242", "category": "pinyin", "query": {"q": "ddj"}, "expect": {"title_any": ["道德经", "Tao Te Ching"]}}
+{"id": "q241", "category": "pinyin", "query": {"q": "daodejing"}, "expect": {"title_any": ["道德经", "Tao Te Ching", "Daodejing", "Dao De Jing", "道德經"]}}
+{"id": "q242", "category": "pinyin", "query": {"q": "ddj"}, "expect": {"title_any": ["道德经", "Tao Te Ching", "Daodejing", "Dao De Jing", "道德經"]}}
 {"id": "q243", "category": "pinyin", "query": {"q": "lunyu"}, "expect": {"title_any": ["论语", "The Analects"]}}
 {"id": "q244", "category": "pinyin", "query": {"q": "ly"}, "expect": {"title_any": ["论语", "The Analects"]}}
 {"id": "q245", "category": "pinyin", "query": {"q": "hongloumeng"}, "expect": {"title_any": ["红楼梦", "Dream of the Red Chamber"]}}

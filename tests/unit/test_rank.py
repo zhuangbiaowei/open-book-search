@@ -218,7 +218,8 @@ def test_cost_penalty_lowers_purchase_candidate() -> None:
     assert cheap_score.total > expensive_score.total
 
 
-def test_best_access_point_prefers_verified_free_download() -> None:
+def test_best_access_point_prefers_online_read_then_download() -> None:
+    """获取方式优先级（产品要求）：在线阅读 > 可下载电子版 > 购买。"""
     points = [
         CandidateAccess(
             access_type=AccessType.PURCHASE, source_id="s", status=AccessStatus.VALID, price=3.0, url="u1"
@@ -229,10 +230,78 @@ def test_best_access_point_prefers_verified_free_download() -> None:
         CandidateAccess(
             access_type=AccessType.FREE_ONLINE_READ, source_id="s", status=AccessStatus.VALID, url="u3"
         ),
+        CandidateAccess(
+            access_type=AccessType.METADATA_ONLY, source_id="s", status=AccessStatus.VALID, url="u4"
+        ),
     ]
     best = best_access_point(points)
-    assert best is not None and best.url == "u2"
-    assert access_point_score(points[1]) == 1.0
+    assert best is not None and best.url == "u3"
+    assert access_point_score(points[2]) == 1.0
+    assert access_point_score(points[1]) == 0.9
+    assert access_point_score(points[2]) > access_point_score(points[1]) > access_point_score(points[0])
+    assert access_point_score(points[0]) > access_point_score(points[3])
+
+
+def _access_candidate(
+    work_id: str,
+    title: str,
+    access_type: AccessType,
+    languages: list[str],
+    source_id: str = "gutenberg",
+) -> WorkCandidate:
+    from obs_core.models import AccessStatus
+
+    return _candidate(
+        work_id,
+        title,
+        authors=[],
+        languages=languages,
+        access_points=[
+            CandidateAccess(
+                access_type=access_type,
+                source_id=source_id,
+                status=AccessStatus.VALID,
+                url=f"https://example.org/{work_id}",
+            )
+        ],
+        source_ids=[source_id],
+    )
+
+
+def test_input_language_preferred_over_translations_even_with_weaker_access() -> None:
+    """输入 Bible（英文）时：英文版排最前，即使英文版只有书目信息、译本有在线阅读。"""
+    from obs_core.aliases import AliasTable
+
+    table = AliasTable.from_dict(
+        {"titles": [{"canonical": "Bible", "aliases": ["聖經", "Biblia"]}]}
+    )
+    planner = QueryPlanner(table)
+    ranker = Ranker(alias_table=table)
+    parsed = planner.parse(Query(text="Bible"))
+    assert parsed.lang_hint == "en"
+
+    english = _access_candidate("w-en", "Bible", AccessType.METADATA_ONLY, ["en"], "openlibrary")
+    chinese = _access_candidate("w-zh", "聖經", AccessType.FREE_ONLINE_READ, ["zh"], "gutenberg")
+    spanish = _access_candidate("w-es", "Biblia", AccessType.METADATA_ONLY, ["es"], "openlibrary")
+
+    ranked = ranker.rank([chinese, spanish, english], parsed)
+    assert [item.candidate.work_id for item in ranked] == ["w-en", "w-zh", "w-es"]
+
+
+def test_same_language_prefers_online_read_then_download_then_metadata_only() -> None:
+    from obs_core.aliases import AliasTable
+
+    table = AliasTable.from_dict({"titles": [{"canonical": "Bible", "aliases": ["聖經"]}]})
+    planner = QueryPlanner(table)
+    ranker = Ranker(alias_table=table)
+    parsed = planner.parse(Query(text="Bible"))
+
+    online = _access_candidate("w-online", "Bible", AccessType.FREE_ONLINE_READ, ["en"], "gutenberg")
+    download = _access_candidate("w-download", "Bible", AccessType.FREE_DOWNLOAD, ["en"], "gutenberg")
+    metadata = _access_candidate("w-meta", "Bible", AccessType.METADATA_ONLY, ["en"], "openlibrary")
+
+    ranked = ranker.rank([metadata, download, online], parsed)
+    assert [item.candidate.work_id for item in ranked] == ["w-online", "w-download", "w-meta"]
 
 
 def test_relevance_prefers_exact_title_over_partial() -> None:
@@ -245,3 +314,16 @@ def test_relevance_prefers_exact_title_over_partial() -> None:
     exact_score = ranker.score(exact, parsed)
     partial_score = ranker.score(partial, parsed)
     assert exact_score.relevance > partial_score.relevance
+
+
+def test_pinyin_query_ranks_chinese_title_before_english_language_results() -> None:
+    """拼音查询（拉丁字母，默认判为 en）不应被英语语言层级压过中文原书。"""
+    ranker = Ranker()
+    parsed = QueryPlanner().parse(Query(text="hongloumeng"))
+    assert parsed.lang_hint == "en"  # 拉丁字面默认；由拼音匹配纠正排序层级
+    chinese = _access_candidate("w-zh", "紅樓夢", AccessType.METADATA_ONLY, ["zh"], "openlibrary")
+    english = _access_candidate("w-en", "Some English Book", AccessType.FREE_ONLINE_READ, ["en"])
+    ranked = ranker.rank([english, chinese], parsed)
+    # 英文候选无法通过相关性门控（标题不匹配）→ 只剩中文书；且层级判定视为命中
+    assert [item.candidate.work_id for item in ranked] == ["w-zh"]
+    assert ranker._language_matched(chinese, parsed) is True

@@ -161,3 +161,21 @@ def test_resolver_merges_translated_titles_via_alias_table() -> None:
     assert decision.work_id == "w1"
     # 无别名表时无法归并
     assert decide(record, [work]).type is DecisionType.CREATE_NEW
+
+
+def test_bible_alias_expands_multilingual_variants() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+    variants = set(table.expand_title("Bible"))
+    assert {"Bible", "Biblia", "Bibel", "圣经", "聖書", "Библия"} <= variants
+    assert table.same_title("Bible", "聖經") is True
+    assert table.same_title("Biblia", "聖書") is True
+    assert table.same_title("Bible", "Pride and Prejudice") is False
+
+    planner = QueryPlanner(table)
+    parsed = planner.parse(Query(text="Bible"))
+    assert parsed.lang_hint == "en"
+    assert "Biblia" in parsed.title_variants and "聖書" in parsed.title_variants
+    adapter_query = parsed.to_adapter_query()
+    assert "Biblia" in adapter_query.alternatives
+    assert "聖書" in adapter_query.alternatives
+    assert "Bible" not in adapter_query.alternatives

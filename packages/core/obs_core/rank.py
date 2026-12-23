@@ -32,9 +32,10 @@ from obs_core.normalize import (
 )
 from obs_core.zh import pinyin_similarity
 
+# 获取方式优先级（产品要求）：在线阅读 > 可下载电子版 > 借阅/订阅/购买 > 仅书目信息 > 未确认
 _ACCESS_BASE: dict[AccessType, float] = {
-    AccessType.FREE_DOWNLOAD: 1.0,
-    AccessType.FREE_ONLINE_READ: 0.9,
+    AccessType.FREE_ONLINE_READ: 1.0,
+    AccessType.FREE_DOWNLOAD: 0.9,
     AccessType.LIBRARY_BORROW: 0.7,
     AccessType.INSTITUTIONAL_SUBSCRIPTION: 0.6,
     AccessType.PURCHASE: 0.55,
@@ -53,11 +54,11 @@ _STATUS_FACTOR: dict[AccessStatus, float] = {
 @dataclass
 class RankingWeights:
     match: float = 0.55
-    lang: float = 0.10
-    availability: float = 0.15
-    trust: float = 0.08
-    year: float = 0.07
-    cost: float = 0.05
+    lang: float = 0.20
+    availability: float = 0.18
+    trust: float = 0.04
+    year: float = 0.04
+    cost: float = 0.03
 
 
 @dataclass
@@ -76,11 +77,11 @@ class RankingConfig:
         weight_data = data.get("weights", {})
         weights = RankingWeights(
             match=float(weight_data.get("match", 0.55)),
-            lang=float(weight_data.get("lang", 0.10)),
-            availability=float(weight_data.get("availability", 0.15)),
-            trust=float(weight_data.get("trust", 0.08)),
-            year=float(weight_data.get("year", 0.07)),
-            cost=float(weight_data.get("cost", 0.05)),
+            lang=float(weight_data.get("lang", 0.20)),
+            availability=float(weight_data.get("availability", 0.18)),
+            trust=float(weight_data.get("trust", 0.04)),
+            year=float(weight_data.get("year", 0.04)),
+            cost=float(weight_data.get("cost", 0.03)),
         )
         return cls(
             weights=weights,
@@ -263,10 +264,15 @@ class Ranker:
         return sum(w * value for w, value in components) / total_weight
 
     def _lang_fit(self, candidate: WorkCandidate, parsed: ParsedQuery) -> float:
-        if parsed.lang:
-            return 1.0 if parsed.lang in candidate.languages else 0.0
-        if parsed.lang_hint and parsed.lang_hint in candidate.languages:
-            return 0.9
+        """输入语言优先：查询语言（显式 lang 或自动检测的 lang_hint）匹配得 1.0；
+        其它语言译本得低分；候选无语言信息时取中性值。"""
+        wanted = parsed.lang or parsed.lang_hint
+        if wanted:
+            if wanted in candidate.languages:
+                return 1.0
+            if not candidate.languages:
+                return 0.4 if parsed.lang is None else 0.0
+            return 0.0 if parsed.lang else 0.1
         return 0.5
 
     def _availability(self, candidate: WorkCandidate, parsed: ParsedQuery) -> float:
@@ -312,6 +318,26 @@ class Ranker:
         if not prices:
             return 0.0
         return min(1.0, min(prices) / 100.0)
+
+    @staticmethod
+    def _language_matched(candidate: WorkCandidate, parsed: ParsedQuery) -> bool:
+        """输入语言命中：查询语言（显式 lang 或自动检测的 lang_hint）出现在候选语言中。
+
+        拼音查询（拉丁转写的中文书名，如 hongloumeng）不因「拉丁字母默认判为 en」而受罚：
+        若查询与候选标题拼音匹配（≥0.85），同样视为输入语言命中。
+        """
+        wanted = parsed.lang or parsed.lang_hint
+        if not wanted:
+            return False
+        if wanted in candidate.languages:
+            return True
+        if parsed.lang is None and wanted == "en":
+            query_text = parsed.title or parsed.raw_text or ""
+            if query_text:
+                for target in (candidate.title, candidate.original_title):
+                    if target and pinyin_similarity(query_text, target) >= 0.85:
+                        return True
+        return False
 
     @staticmethod
     def _matches_identifier(candidate: WorkCandidate, parsed: ParsedQuery) -> bool:
@@ -371,12 +397,27 @@ class Ranker:
             scored.append(RankedCandidate(candidate=candidate, score=self.score(candidate, parsed)))
 
         if parsed.sort == "availability":
-            scored.sort(key=lambda item: (item.score.availability, item.score.total), reverse=True)
+            scored.sort(
+                key=lambda item: (
+                    item.score.availability,
+                    self._language_matched(item.candidate, parsed),
+                    item.score.total,
+                ),
+                reverse=True,
+            )
         elif parsed.sort == "year":
             scored.sort(key=lambda item: (item.candidate.year or 0, item.score.total), reverse=True)
         else:
+            # 相关性排序的层级（产品要求）：
+            #   1) 标识符精确命中
+            #   2) 输入语言命中（输入 Bible 先英文版；输入 圣经 先中文版）
+            #   3) 综合得分（相关性 + 获取方式：在线阅读 > 免费下载 > ... > 仅书目）
             scored.sort(
-                key=lambda item: (item.score.identifier_exact, item.score.total),
+                key=lambda item: (
+                    item.score.identifier_exact,
+                    self._language_matched(item.candidate, parsed),
+                    item.score.total,
+                ),
                 reverse=True,
             )
         return scored

@@ -218,6 +218,8 @@ class AdapterQuery:
     lang: str | None = None
     page: int = 1
     page_size: int = 20
+    # 标题/关键词的别名与多语言译名（来自 config/aliases.yaml 的查询扩展；连接器可按能力使用）
+    alternatives: tuple[str, ...] = ()
 
     def keyword(self) -> str:
         if self.text:
@@ -354,6 +356,10 @@ class ParsedQuery:
         return bool(self.isbn13 or self.isbn10 or self.doi)
 
     def to_adapter_query(self, *, page_size: int | None = None) -> AdapterQuery:
+        base = self.title or self.raw_text or ""
+        alternatives = tuple(
+            variant for variant in self.title_variants if variant and variant != base
+        )[:8]
         return AdapterQuery(
             text=self.raw_text or None,
             title=self.title,
@@ -367,6 +373,7 @@ class ParsedQuery:
             lang=self.lang,
             page=self.page,
             page_size=page_size or self.page_size,
+            alternatives=alternatives,
         )
 
 
