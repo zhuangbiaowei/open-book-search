@@ -2,6 +2,16 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.4.6 — 本机构建 Swarmholler 索引（swarmholler.db / libgen.db / zlib3.db）
+
+- 按 Swarmholler 流程构建并接入三份本地索引（约 4.5GB SQLite，共 2210 万条记录）：
+  - `swarmholler.db` 1.8GB（11,861,725 条：Gutenberg 78,572 + Z-Library 2022 快照）
+  - `libgen.db` 1.6GB（7,669,555 条：LibGen fiction 3,139,254 + nonfiction 4,530,301）
+  - `zlib3.db` 1.1GB（2,630,955 条：Z-Library 2022—2023）
+- OBS `swarmholler` 连接器自动读取（默认 `catalog_dir=/home/zhuangbiaowei/Projects/swarmholler`），实测查询 0.00—0.02s；
+  中文版《巨人的陨落》《我的名字叫红》《福尔摩斯探案全集》《时间简史》等均可检索到（仅书目信息、不生成下载链接，符合产品原则）。
+- 文档：`docs/sources/swarmholler.md` 增加本机构建记录与验证样例。
+
 ## 0.4.5 — 修复「巨人的陨落 / 我的名字叫红 / 福尔摩斯」检索
 
 ### 排查结论

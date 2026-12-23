@@ -67,6 +67,27 @@
 `rid`（blob）→ `source_record_id = nativeaa:<hex>`；有 `doi` 时生成 `metadata_only` 入口 `https://doi.org/<doi>`；
 DOI 精确查询通过 `dois` 表定位记录。
 
+## 本机已构建索引（2026-12-23）
+
+按 Swarmholler 官方流程在 `/home/zhuangbiaowei/Projects/swarmholler` 构建完成（共约 11GB）：
+
+| 文件 | 大小 | 记录数 | 构建来源 / 命令 |
+| --- | --- | --- | --- |
+| `swarmholler.db` | 1.8GB | 11,861,725（含 5,998,794 带 MD5；78,572 条 Gutenberg，其余 Z-Library 2022 快照） | `fetch.py`（18 个 HuggingFace parquet 4.2GB + `pg_catalog.csv.gz`）→ `build.py` |
+| `libgen.db` | 1.6GB | 7,669,555（fiction 3,139,254 + nonfiction 4,530,301） | `aa_sync.py bootstrap` → `aa_sync.py tables`（BitTorrent 1.8GB，5 张 MariaDB 导出表）→ `libgen.py build` |
+| `zlib3.db` | 1.1GB | 2,630,955 | `zlib3.py build`（5 个 HuggingFace parquet 1.18GB） |
+| `data/`、`aa-index/` | 4.2G + 1.9G | 中间数据（parquet / gutenberg.csv.gz / torrents.json / MariaDB 导出表），可按需删除；删除后 `libgen.py build`/`zlib3.py build` 需重新下载 | — |
+
+OBS 的 `swarmholler` 连接器默认 `catalog_dir=/home/zhuangbiaowei/Projects/swarmholler`，重启 API 后自动可用；实测查询延迟 0.00—0.02s（SQLite FTS）。
+示例验证（均为中文版条目，按产品原则仅作为书目信息、不输出下载链接）：
+- `巨人的陨落` → `巨人的陨落`、`巨人的陨落: 世纪三部曲` 等（swarmholler.db / libgen.db / zlib3.db）；
+- `我的名字叫红` → `我的名字叫红`、`我的名字叫红：精装珍藏版`、`我的名字叫红（新版）` 等；
+- `福尔摩斯` → `福尔摩斯探案全集 上/中/下册`、`福尔摩斯探案全集图注本套装共9册` 等；
+- `时间简史` → `时间简史`、`时间简史：从大爆炸到黑洞`、`时间简史续篇` 等。
+
+> 注意：这三个库属于 Z-Library / LibGen / Anna's Archive 的非开放目录，OBS 只把命中记录作为**书目信息**（无获取入口、无下载链接；
+> 搜索页显示来源 `swarmholler`，详情页显示“暂无可用获取入口”）。需要获取文件请自行使用 Swarmholler 工具并确认权限。
+
 ## 已知限制
 
 - **目录必须包含 Swarmholler 已构建的索引才会返回结果**。仓库代码本身不含索引（`*.db`、`data/`、`aa-index/` 均在其 `.gitignore` 中）；
