@@ -442,11 +442,27 @@ async def test_live_search_records_source_health_including_quota(container, clie
     assert "rate limited" in (sources["googlebooks"]["health"]["last_error"] or "")
     assert sources["gutenberg"]["health"]["status"] == "ok"
 
-    async def ok_search(query):
+    # 冷却期内：该源被自动跳过（不再请求、不计入 failed_sources，partial=false）
+    calls = {"count": 0}
+
+    async def counting_ok_search(query):
+        calls["count"] += 1
         return AdapterSearchResult(source_id="googlebooks", records=[])
 
-    google.search = ok_search  # type: ignore[method-assign]
+    google.search = counting_ok_search  # type: ignore[method-assign]
+    skipped_response = await client.get("/api/v1/search", params={"q": "pride and prejudice"})
+    skipped_payload = skipped_response.json()
+    assert skipped_payload["failed_sources"] == []
+    assert skipped_payload["skipped_sources"] == ["googlebooks"]
+    assert skipped_payload["partial"] is False
+    assert calls["count"] == 0  # 冷却期内没有发起请求
+    sources = {s["id"]: s for s in (await client.get("/api/v1/sources")).json()["sources"]}
+    assert sources["googlebooks"]["health"]["status"] == "quota"  # 健康状态保持上次失败原因
+
+    # 冷却期结束后重试成功 → 健康恢复 ok
+    container.search_service._source_cooldown.clear()
     await client.get("/api/v1/search", params={"q": "pride and prejudice"})
+    assert calls["count"] == 1
     sources = {s["id"]: s for s in (await client.get("/api/v1/sources")).json()["sources"]}
     assert sources["googlebooks"]["health"]["status"] == "ok"
     assert sources["googlebooks"]["health"]["last_error"] is None

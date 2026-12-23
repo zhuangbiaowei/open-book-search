@@ -30,6 +30,7 @@ class SearchResponse(BaseModel):
     has_more: bool = False
     partial: bool = False
     failed_sources: list[str] = Field(default_factory=list)
+    skipped_sources: list[str] = Field(default_factory=list)
     timings_ms: dict[str, int] = Field(default_factory=dict)
     rank_config_version: str = "v1"
     cache: str = "miss"

@@ -2,6 +2,35 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.4.1 — 数据源降级体验修复（不再误报“数据源不可用”）
+
+### 问题
+
+搜索页黄条提示“部分数据源暂时不可用（gutenberg、internetarchive、googlebooks）”，实际原因各不相同：
+- `gutenberg`：实时检索依赖第三方 Gutendex，网络受限时持续挂起（而 gutenberg.org 官方目录 CSV 正常）；
+- `googlebooks`：未配置 `GOOGLE_BOOKS_API_KEY` 时匿名配额 429，每次查询必然失败；
+- `internetarchive`：响应 1—3s，偶发超过 1.8s 联邦预算而超时。
+
+### 修复
+
+- **Gutenberg 实时检索兜底**：`search()` 对 Gutendex 使用短超时（`options.live_timeout_ms`，默认 800ms），超时/失败时回退到本地官方目录 CSV 缓存
+  按标题/作者检索（支持简繁与多语言变体；无缓存时才抛出原错误）。Gutendex 挂起不再计入 `failed_sources`。
+- **瞬时故障源自动冷却跳过**：某源失败后进入冷却期——`quota`/`needs_auth` 30 分钟、`timeout` 120 秒、`circuit_open`/`error` 60 秒；
+  冷却期内不再请求该源、不计入 `failed_sources`，响应新增 `skipped_sources` 字段；成功一次即清除冷却。
+- **响应语义与页面提示**：
+  - `partial=true` + `failed_sources`：本次真正请求并失败的数据源（黄条提示，措辞改为“本次响应超时或出错，可稍后重试”）；
+  - `skipped_sources`：处于冷却期被自动跳过的数据源（`partial=false`，页面只显示灰色小字说明并链接到数据源状态页，不再显示警告条）；
+  - `partial` 或 `skipped_sources` 非空的响应不再写入查询缓存（避免状态滞后）。
+- `partial` 响应短缓存（15s）移除：由冷却机制替代，避免降级结果被缓存掩盖恢复。
+
+### 验证
+
+- 实测 `q=pride and prejudice`：第 1 次 `partial=true, failed=[internetarchive, googlebooks]`（`gutenberg` 已由 CSV 兜底成功）；
+  第 2/3 次 `partial=false, failed=[], skipped=[internetarchive, googlebooks]`，耗时 1.6s → 1.4s → 0.96s。
+- `q=国史大纲`：`partial=false, skipped=[internetarchive, googlebooks]`，2 条结果均来自 Open Library，耗时 0.86s。
+- 测试：**106** 个单元 + 连接器契约测试（新增 Gutenberg 回退检索、无缓存时抛错）；**35** 个集成测试（配额冷却/跳过/恢复流程）；
+  Playwright E2E 6/6；Web 构建通过。
+
 ## 0.4.0 — 跨语言检索与排序优先级（产品需求对齐）
 
 ### 跨语言召回

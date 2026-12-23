@@ -33,6 +33,7 @@ from obs_core.models import (
     SyncBatch,
 )
 from obs_core.normalize import normalize_format
+from obs_core.zh import chinese_variants
 
 from obs_adapters.base import AdapterError, BaseAdapter
 
@@ -74,6 +75,7 @@ class GutenbergAdapter(BaseAdapter):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._catalog_lock = asyncio.Lock()
+        self._catalog_rows_cache: tuple[float, list[dict[str, Any]]] | None = None
 
     @property
     def _base(self) -> str:
@@ -288,17 +290,125 @@ class GutenbergAdapter(BaseAdapter):
         )
 
     async def search(self, query: AdapterQuery) -> AdapterSearchResult:
+        """实时搜索：优先 Gutendex（短超时），失败/超时时回退到本地官方目录 CSV 缓存检索。"""
         if query.isbn13 or query.isbn10 or query.doi:
             return AdapterSearchResult(source_id=self.source_id, records=[])
         params: dict[str, Any] = {"page": query.page}
         keyword = query.keyword()
         if keyword:
             params["search"] = keyword
-        data = await self._get_json(f"{self._base}/books/", params=params)
+        live_timeout = max(0.2, float(self.config.option("live_timeout_ms", 800)) / 1000.0)
+        try:
+            data = await asyncio.wait_for(
+                self._get_json(f"{self._base}/books/", params=params), timeout=live_timeout
+            )
+        except (TimeoutError, AdapterError):
+            fallback = self._search_catalog_fallback(query)
+            if fallback is not None:
+                return fallback
+            raise
         records = [self._map(item) for item in data.get("results") or [] if item.get("id") is not None]
         return AdapterSearchResult(
             source_id=self.source_id, records=records, total=data.get("count")
         )
+
+    # -- 实时搜索的本地官方目录 CSV 回退 -----------------------------------
+
+    def _load_catalog_rows(self) -> list[dict[str, Any]] | None:
+        """把官方目录 CSV 缓存解析为可检索行（按文件 mtime 缓存于内存；文件不存在返回 None）。"""
+        path = self._catalog_cache_path
+        if not path.exists():
+            return None
+        mtime = path.stat().st_mtime
+        if self._catalog_rows_cache is not None and self._catalog_rows_cache[0] == mtime:
+            return self._catalog_rows_cache[1]
+        rows: list[dict[str, Any]] = []
+        with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+            for row in csv.DictReader(handle):
+                if "text" not in str(row.get("Type") or "").lower():
+                    continue
+                title = str(row.get("Title") or "").strip()
+                book_id = str(row.get("Text#") or "").strip()
+                if not title or not book_id:
+                    continue
+                rows.append(
+                    {
+                        "title_l": title.lower(),
+                        "authors_l": str(row.get("Authors") or "").lower(),
+                        "raw": row,
+                    }
+                )
+        self._catalog_rows_cache = (mtime, rows)
+        return rows
+
+    def _search_catalog_fallback(self, query: AdapterQuery) -> AdapterSearchResult | None:
+        """在本地官方目录缓存中按标题/作者检索（Gutendex 不可用时的兜底）。
+
+        返回 None 表示没有可用的本地缓存（调用方继续抛出原始错误）。
+        """
+        rows = self._load_catalog_rows()
+        if rows is None:
+            return None
+
+        fields: tuple[str, ...]
+        if query.title:
+            fields = ("title",)
+            raw_terms = query.title
+        elif query.author:
+            fields = ("authors",)
+            raw_terms = query.author
+        else:
+            fields = ("title", "authors")
+            raw_terms = query.keyword() or ""
+        tokens = [token for token in raw_terms.replace('"', " ").split() if token]
+        if not tokens:
+            return AdapterSearchResult(source_id=self.source_id, records=[], total=0)
+
+        term_groups: list[list[str]] = []
+        for token in tokens:
+            variants = [
+                variant.strip().lower()
+                for variant in chinese_variants(token)
+                if variant.strip()
+            ]
+            if variants:
+                term_groups.append(list(dict.fromkeys(variants)))
+
+        phrase_lower = " ".join(raw_terms.lower().split())
+        scored: list[tuple[int, int, dict[str, Any]]] = []
+        for index, row in enumerate(rows):
+            title_l = row["title_l"]
+            authors_l = row["authors_l"]
+            matched_all = True
+            title_hits = 0
+            for group in term_groups:
+                in_title = "title" in fields and any(v in title_l for v in group)
+                in_authors = "authors" in fields and any(v in authors_l for v in group)
+                if not (in_title or in_authors):
+                    matched_all = False
+                    break
+                if in_title:
+                    title_hits += 1
+            if not matched_all:
+                continue
+            score = title_hits * 2
+            if phrase_lower and "title" in fields and phrase_lower in title_l:
+                score += 2
+            scored.append((score, -index, row))
+        if not scored:
+            return AdapterSearchResult(source_id=self.source_id, records=[], total=0)
+
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        total = len(scored)
+        page = max(1, query.page)
+        page_size = max(1, query.page_size)
+        start = (page - 1) * page_size
+        records: list[AdapterRecord] = []
+        for _score, _neg_index, row in scored[start : start + page_size]:
+            record = self._map_catalog_row(row["raw"])
+            if record is not None:
+                records.append(record)
+        return AdapterSearchResult(source_id=self.source_id, records=records, total=total)
 
     async def get_book(self, source_record_id: str) -> AdapterBook:
         data = await self._get_json(f"{self._base}/books/{source_record_id}/")

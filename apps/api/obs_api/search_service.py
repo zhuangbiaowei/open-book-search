@@ -42,6 +42,18 @@ class FederationResult:
     per_source_ms: dict[str, int] = field(default_factory=dict)
     # source_id -> (health_status, detail)：ok / timeout / quota / needs_auth / circuit_open / error
     source_status: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+    # 处于故障冷却期、本次被自动跳过的数据源（如配额受限/熔断/连续超时）
+    skipped_sources: list[str] = field(default_factory=list)
+
+
+# 失败后的冷却时长（秒）：冷却期内该源被自动跳过，不再请求、不计入 failed_sources
+_FAILURE_COOLDOWNS: dict[str, float] = {
+    "quota": 1800.0,
+    "needs_auth": 1800.0,
+    "circuit_open": 60.0,
+    "timeout": 120.0,
+    "error": 60.0,
+}
 
 
 def classify_failure(error: str | None, status_code: int | None) -> str:
@@ -82,6 +94,8 @@ class SearchService:
         self.ranker = Ranker(ranking_config or RankingConfig(), alias_table)
         self.resolve_config = resolve_config or ResolveConfig()
         self.metrics = metrics
+        # source_id -> (失败类型, 冷却截止 monotonic 时间)：瞬时故障源自动冷却跳过
+        self._source_cooldown: dict[str, tuple[str, float]] = {}
 
     # -- 入口 --------------------------------------------------------------
 
@@ -164,6 +178,7 @@ class SearchService:
             "has_more": len(ranked) > start + page_size,
             "partial": partial,
             "failed_sources": federation.failed_sources,
+            "skipped_sources": federation.skipped_sources,
             "timings_ms": timings,
             "rank_config_version": self.ranker.config.config_version,
             "cache": "miss",
@@ -180,14 +195,14 @@ class SearchService:
                     "obs_search_duration_seconds", elapsed_ms / 1000.0, {"stage": stage}
                 )
 
-        if not explain and self.cache is not None and results:
-            # 降级响应（partial）只做短缓存，避免持续放大慢数据源的压力
-            ttl = (
-                self.settings.query_cache_ttl_seconds
-                if not partial
-                else min(15, self.settings.query_cache_ttl_seconds)
-            )
-            await self.cache.set(cache_key, response, ttl)
+        if (
+            not explain
+            and self.cache is not None
+            and results
+            and not partial
+            and not federation.skipped_sources
+        ):
+            await self.cache.set(cache_key, response, self.settings.query_cache_ttl_seconds)
         return response
 
     # -- 内部步骤 ----------------------------------------------------------
@@ -207,16 +222,23 @@ class SearchService:
     async def _federate(self, parsed: ParsedQuery, plan: Any) -> tuple[FederationResult, int]:
         started = time.perf_counter()
         adapters = []
+        skipped: list[str] = []
+        now_mono = time.monotonic()
         for source_id in plan.live_sources:
             adapter = self.registry.get(source_id)
-            if (
+            if not (
                 adapter is not None
                 and adapter.config.enabled
                 and adapter.manifest.supports_live_search
             ):
-                adapters.append(adapter)
+                continue
+            cooldown = self._source_cooldown.get(source_id)
+            if cooldown is not None and cooldown[1] > now_mono:
+                skipped.append(source_id)
+                continue
+            adapters.append(adapter)
         if not adapters:
-            return FederationResult(), _ms(started)
+            return FederationResult(skipped_sources=skipped), _ms(started)
 
         timeout_s = max(0.2, plan.budget_ms / 1000.0)
         adapter_query = parsed.to_adapter_query()
@@ -241,13 +263,19 @@ class SearchService:
                 return adapter.source_id, None, _ms(source_started), f"error:{type(exc).__name__}", None
 
         outcomes = await asyncio.gather(*(run(adapter) for adapter in adapters))
-        result = FederationResult()
+        result = FederationResult(skipped_sources=skipped)
         for source_id, search_result, elapsed, error, status_code in outcomes:
             result.per_source_ms[source_id] = elapsed
             if error is not None or search_result is None:
                 result.failed_sources.append(source_id)
                 failure_status = classify_failure(error, status_code)
                 result.source_status[source_id] = (failure_status, error)
+                cooldown_seconds = _FAILURE_COOLDOWNS.get(failure_status)
+                if cooldown_seconds:
+                    self._source_cooldown[source_id] = (
+                        failure_status,
+                        time.monotonic() + cooldown_seconds,
+                    )
                 logger.info("source %s failed: %s", source_id, error)
                 if self.metrics is not None:
                     self.metrics.inc_counter(
@@ -258,6 +286,7 @@ class SearchService:
                     )
                 continue
             result.source_status[source_id] = ("ok", None)
+            self._source_cooldown.pop(source_id, None)
             if self.metrics is not None:
                 self.metrics.inc_counter(
                     "obs_source_requests_total", {"source_id": source_id, "outcome": "ok"}

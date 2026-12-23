@@ -96,8 +96,17 @@ export default async function SearchPage({
 
           {data.partial && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-              部分数据源暂时不可用（{data.failed_sources.join("、")}），当前结果可能不完整。
+              部分数据源本次响应超时或出错（{data.failed_sources.join("、")}），当前结果可能不完整，可稍后重试。
             </div>
+          )}
+
+          {!data.partial && (data.skipped_sources?.length ?? 0) > 0 && (
+            <p className="text-xs text-stone-500">
+              已自动跳过暂时限流或配额受限的数据源（{data.skipped_sources?.join("、")}），不影响其它来源的结果；
+              <Link href="/sources" className="text-accent underline decoration-dotted">
+                查看数据源状态
+              </Link>
+            </p>
           )}
 
           {data.results.length === 0 && (

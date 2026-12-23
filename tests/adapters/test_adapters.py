@@ -148,6 +148,47 @@ async def test_gutenberg_catalog_csv_wrong_type_query_returns_all_and_redownload
 
 
 @pytest.mark.asyncio
+async def test_gutenberg_live_search_falls_back_to_local_catalog_when_gutendex_unavailable(tmp_path):
+    cache = tmp_path / "pg_catalog.csv"
+    cache.write_text(CATALOG_CSV_TEXT, encoding="utf-8")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://gutendex.com/books/").mock(side_effect=httpx.ReadTimeout("timed out"))
+        adapter = _adapter(
+            GutenbergAdapter,
+            options={"live_timeout_ms": 400, "catalog_cache_path": str(cache)},
+        )
+        try:
+            text_result = await adapter.search(AdapterQuery(text="Pride Prejudice", page_size=5))
+            author_result = await adapter.search(AdapterQuery(author="Austen", page_size=5))
+            empty_result = await adapter.search(AdapterQuery(text="nonexistent zzz", page_size=5))
+        finally:
+            await adapter.aclose()
+
+    assert [record.source_record_id for record in text_result.records] == ["1342"]
+    assert text_result.total == 1
+    assert text_result.records[0].title == "Pride and Prejudice"
+    assert all(ap.access_type is AccessType.FREE_DOWNLOAD for ap in text_result.records[0].access_points)
+    assert [record.source_record_id for record in author_result.records] == ["1342"]
+    assert empty_result.records == []
+    assert empty_result.total == 0
+
+
+@pytest.mark.asyncio
+async def test_gutenberg_live_search_raises_when_no_catalog_cache(tmp_path):
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get("https://gutendex.com/books/").mock(return_value=httpx.Response(503, text="down"))
+        adapter = _adapter(
+            GutenbergAdapter,
+            options={"live_timeout_ms": 400, "catalog_cache_path": str(tmp_path / "missing.csv")},
+        )
+        try:
+            with pytest.raises(AdapterError):
+                await adapter.search(AdapterQuery(text="pride and prejudice"))
+        finally:
+            await adapter.aclose()
+
+
+@pytest.mark.asyncio
 async def test_gutenberg_isbn_query_short_circuits():
     adapter = _adapter(GutenbergAdapter)
     result = await adapter.search(AdapterQuery(isbn13="9780141439518"))

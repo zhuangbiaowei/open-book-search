@@ -125,7 +125,9 @@ curl -s 'http://localhost:8000/api/v1/works/<work_id>'
 搜索响应要点：
 
 - `results[]`：**同一著作（Work）只出现一条主结果**，包含 `access_summary`、`primary_access`、`available_formats`、`source_ids`；`explain=true` 时附带排序特征分解（`score.version` 为 `config/ranking.yaml` 的版本号）。
-- `partial` + `failed_sources[]`：部分实时数据源超时/失败时的降级语义（请求仍返回已获得的结果）。
+- `partial` + `failed_sources[]`：本次真正请求但超时/失败的数据源（请求仍返回已获得的结果）。
+- `skipped_sources[]`：处于故障冷却期被自动跳过的数据源（`quota`/`needs_auth` 30 分钟、`timeout` 120 秒、`circuit_open`/`error` 60 秒；成功一次后恢复）。此时 `partial=false`，不视为错误。
+- `gutenberg` 实时检索在 Gutendex 不可用时自动回退到本地官方目录 CSV 缓存，不再因第三方 API 挂起而报不可用。
 - 错误统一为 `{"error": {"code", "message", "details", "trace_id"}}`，如 `OBS-QRY-001`、`OBS-REQ-001`、`OBS-WORK-404`、`OBS-RATE-429`、`OBS-AUTH-001`。
 - 每个响应带 `X-Request-ID` 与 `X-Response-Time-ms` 头。
 

@@ -74,6 +74,7 @@ export interface SearchResponse {
   has_more: boolean;
   partial: boolean;
   failed_sources: string[];
+  skipped_sources?: string[];
   timings_ms: Record<string, number>;
   rank_config_version: string;
   cache: string;

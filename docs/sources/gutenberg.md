@@ -72,9 +72,16 @@ sources:
 实测（本机，2026-12）：从 gutenberg.org 下载 CSV 约 21MB；`obs sync --source gutenberg --max-batches 3`
 共 3 批 600 条（游标 `csv:615`，其中 15 行为音频/空书名被过滤），创建 534 个新 Work，其余与已有记录幂等合并。
 
+## 实时搜索兜底：本地官方目录 CSV 缓存
+
+`search()` 优先调用 Gutendex（短超时 `options.live_timeout_ms`，默认 800ms）；超时或失败时**回退到本地官方目录 CSV 缓存**
+（`obs sync --source gutenberg` 首次同步后即存在；按标题/作者匹配，支持简繁与多语言变体，仅保留文本类电子书）。
+仅当缓存不存在时才把错误抛给网关。这样 Gutendex 挂起不会导致 `gutenberg` 出现在 `failed_sources` 中，
+本地已同步的目录也让“实时”检索保持可用。
+
 ## 已知限制
 
-- **实时搜索依赖 Gutendex**（第三方服务，网络受限时可能超时/不可用）：失败时搜索返回 `partial=true` 且数据源健康显示 `timeout`；
+- **实时搜索优先 Gutendex**（第三方服务，网络受限时可能超时）：会自动回退到本地官方目录 CSV 缓存检索；无缓存且 Gutendex 失败时搜索返回 `partial=true` 且数据源健康显示 `timeout`；
   但**批量同步与本地检索不依赖 Gutendex**——已同步的 Gutenberg 目录（官方 CSV 路径）仍在本地索引中可被检索，入口链接直连 gutenberg.org。
 - Gutendex 不提供 ISBN/DOI 检索；`isbn`/`doi` 查询由 QueryPlanner 排除该源（manifest `search_fields` 不含 `isbn`）。
 - `application/octet-stream`（`pg1342-h.zip`）不是阅读格式，映射阶段丢弃。

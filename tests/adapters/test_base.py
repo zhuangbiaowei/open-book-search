@@ -13,8 +13,11 @@ from obs_core.models import AccessStatus, AccessType, AdapterAccessPoint
 
 
 def _adapter(client=None, limiter=None, breaker=None, **config_kwargs):
+    # 隔离本地官方目录缓存，确保实时搜索测试不会意外命中磁盘上的 pg_catalog.csv 回退
+    options = {"catalog_cache_path": "/nonexistent/obs_test_gutenberg_catalog.csv"}
+    options.update(config_kwargs.pop("options", {}) or {})
     return GutenbergAdapter(
-        SourceConfig(source_id="gutenberg", timeout_ms=2000, **config_kwargs),
+        SourceConfig(source_id="gutenberg", timeout_ms=2000, options=options, **config_kwargs),
         client=client,
         limiter=limiter,
         breaker=breaker,
