@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "connectors": [
     {
       "id": "gutenberg",
@@ -189,6 +189,48 @@
         "status": "approved",
         "reviewed_at": "2026-12-23",
         "notes": "内置本地目录连接器；核查记录 docs/sources/swarmholler.md"
+      }
+    },
+    {
+      "id": "manycopies",
+      "name": "Many Copies",
+      "version": "0.1.0",
+      "kind": "metadata",
+      "description": "Many Copies（manycopies.org）在线保存目录：实时检索书目元数据，仅返回书目信息与 DOI 书目页，不输出种子/下载链接。",
+      "origin": "builtin",
+      "package": "obs-adapters",
+      "contributor": "open-book-search",
+      "maintainers": [
+        "open-book-search"
+      ],
+      "license": "Apache-2.0",
+      "metadata_license": "mixed_item_licenses",
+      "checksum": null,
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-24",
+        "notes": "内置连接器；核查记录 docs/sources/manycopies.md"
+      }
+    },
+    {
+      "id": "sybil_library",
+      "name": "Sybil Library",
+      "version": "0.1.0",
+      "kind": "public_domain",
+      "description": "Sybil Library（library.sybilsolutions.ai）公共版权阅读器书库：批量同步每小时发布的书目元数据（不下载正文文件）。",
+      "origin": "builtin",
+      "package": "obs-adapters",
+      "contributor": "open-book-search",
+      "maintainers": [
+        "open-book-search"
+      ],
+      "license": "Apache-2.0",
+      "metadata_license": "public_domain",
+      "checksum": null,
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-24",
+        "notes": "内置连接器；核查记录 docs/sources/sybil_library.md"
       }
     }
   ]

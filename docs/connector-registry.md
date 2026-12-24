@@ -93,7 +93,7 @@ uv run obs connector uninstall my_source
 
 ## 6. 当前 Registry 状态
 
-`registry/index.json` 收录 **9 个内置连接器**（`gutenberg`、`openlibrary`、`standardebooks`、`internetarchive`、
-`googlebooks`、`doab`、`oapen`、`shuge`、`swarmholler`），全部 `review.status=approved`，与 `packages/adapters` 的实现及
+`registry/index.json` 收录 **11 个内置连接器**（`gutenberg`、`openlibrary`、`standardebooks`、`internetarchive`、
+`googlebooks`、`doab`、`oapen`、`shuge`、`swarmholler`、`manycopies`、`sybil_library`），全部 `review.status=approved`，与 `packages/adapters` 的实现及
 `docs/sources/*.md` 核查记录一一对应。第三方连接器通过 `obs connector new` 模板生成后，按第 3 节清单提交 PR
 并新增 registry 条目即可进入 Registry。

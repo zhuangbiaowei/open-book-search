@@ -8,8 +8,8 @@
 | 里程碑 | 状态 | 说明 |
 | --- | --- | --- |
 | M0 工程奠基 | ✅ 完成 | 工作区骨架、CI、pre-commit、Compose、四层数据模型 + 迁移、连接器接口 v0、8 份数据源核查记录 |
-| M1 打通单源纵向切片 | ✅ 完成 | Normalizer / Entity Resolver / PG 索引 / 搜索链路；Gutendex + Open Library 契约测试打通（后续扩展至 9 个连接器，含 swarmholler 本地目录） |
-| M2 数据源铺开与聚合 | ✅ 完成（实跑受网络限制，见下） | 9 个连接器、并行联邦 + 超时预算 + 部分失败降级、Ranking v1、Availability Checker |
+| M1 打通单源纵向切片 | ✅ 完成 | Normalizer / Entity Resolver / PG 索引 / 搜索链路；Gutendex + Open Library 契约测试打通（后续扩展至 11 个连接器，含 swarmholler 本地目录、manycopies 与 sybil_library） |
+| M2 数据源铺开与聚合 | ✅ 完成（实跑受网络限制，见下） | 11 个连接器、并行联邦 + 超时预算 + 部分失败降级、Ranking v1、Availability Checker |
 | M3 接口与详情 | ✅ 完成 | REST API v1、OpenAPI、Web UI（搜索/结果/详情/数据源页） |
 | M4 评测、性能与部署 | ✅ 完成（指标已实测，见下） | 题库 250 题、指标脚本、可用性探测、缓存、部署文档、连接器指南、Web E2E 全部完成；真实网络 250 题评测已归档（Top-5 96.4%，p95 1.67s）；入口有效率 98.4%；仅完整镜像构建受本机 Docker 网络限制待复验 |
 | M5 发布 0.1.0 | ✅ 版本就绪 | CHANGELOG、README、验收记录；无已知 P0/P1 缺陷 |
@@ -41,7 +41,7 @@
 
 | 交付物 | 证据 |
 | --- | --- |
-| 9 个内置连接器（含本地目录连接器 swarmholler） | `packages/adapters/obs_adapters/<id>.py`；`tests/adapters/test_adapters.py`（14 例离线回放） |
+| 11 个内置连接器（含本地目录 swarmholler、Many Copies、Sybil Library） | `packages/adapters/obs_adapters/<id>.py`；`tests/adapters/test_adapters.py`（14 例离线回放） |
 | 实时联邦并行 + 超时预算 + 部分失败降级 + 噪声过滤（不相关结果不展示、不入库） | `SearchService._federate`、`Ranker.matches_query`、`tests/integration::{test_live_federation_results_are_ingested_and_partial_failures_reported,test_irrelevant_live_results_are_filtered_and_not_ingested,test_query_without_matching_live_or_index_results_returns_empty}` |
 | 连接器横切能力（超时/重试/限流/熔断/舱壁/域名守卫） | `base.py`、`resilience.py`、`tests/adapters/test_base.py`（6 例） |
 | 批量同步（游标、断点续跑、健康状态） | `apps/api/obs_api/sync_service.py` + 集成测试（游标/失败/needs_auth） |

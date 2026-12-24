@@ -288,8 +288,11 @@ class IngestService:
         identifiers = record.identifiers()
         refs = await find_work_refs_by_identifiers(session, list(identifiers))
         seen_ids = {ref.work_id for ref in refs}
+        # 候选 Work 召回只按同一作品的译名展开；同系列相关作品交由判定阶段区分。
         title_variants = (
-            self.alias_table.expand_title(record.title) if self.alias_table is not None else [record.title]
+            self.alias_table.expand_title_identity(record.title)
+            if self.alias_table is not None
+            else [record.title]
         )
         for variant in title_variants:
             if len(refs) >= 5:

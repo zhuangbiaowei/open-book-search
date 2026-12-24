@@ -47,7 +47,7 @@ uv run obs connector uninstall my_source
 | `docs_sources.md` | 数据源核查记录模板（许可/条款/限流/访问类型映射） |
 
 `obs_sdk` 也提供 `validate_adapter`、`record_contract_issues`、`manifest_issues` 供自定义测试使用；
-内置 9 个连接器均通过同一套 `validate_adapter` 校验（见 `tests/unit/test_sdk.py`）。
+内置 11 个连接器均通过同一套 `validate_adapter` 校验（见 `tests/unit/test_sdk.py`）。
 
 ## 2. 目录与骨架
 

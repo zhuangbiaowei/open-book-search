@@ -6,14 +6,19 @@
 titles:
   - canonical: "On Liberty"
     aliases: ["论自由", "群己权界论"]
+related_titles:
+  - canonical: "Sherlock Holmes"
+    aliases: ["福尔摩斯", "The Adventures of Sherlock Holmes", "The Return of Sherlock Holmes"]
 authors:
   - canonical: "钱穆"
     aliases: ["錢穆", "Mu Qian", "Ch'ien Mu"]
 ```
 
 用途：
-- 查询扩展（QueryPlanner → ParsedQuery.title_variants）：`论自由` 可检索/匹配 `On Liberty`；
-- 归并（EntityResolver）：标题/作者别名命中视为同一著作/作者；
+- 查询扩展（QueryPlanner → ParsedQuery.title_variants）：`论自由` 可检索/匹配 `On Liberty`，
+  同时也会展开 `related_titles`（同系列不同作品）用于召回；
+- 归并（EntityResolver）：仅使用 `titles` / `authors`（同一著作/同一作者的不同译名），
+  绝不使用 `related_titles`，避免把同系列的不同作品合并为同一 Work；
 - 排序与相关性门控（Ranker）：查询变体与候选标题逐一比较。
 """
 
@@ -96,6 +101,8 @@ class AliasIndex:
 class AliasTable:
     titles: AliasIndex = field(default_factory=lambda: AliasIndex(normalize=_title_norm))
     authors: AliasIndex = field(default_factory=lambda: AliasIndex(normalize=_author_norm))
+    # 相关作品（同系列不同作品）：只用于搜索召回，不参与作品身份/归并判定。
+    related_titles: AliasIndex = field(default_factory=lambda: AliasIndex(normalize=_title_norm))
 
     @classmethod
     def from_dict(cls, data: dict | None) -> AliasTable:
@@ -107,6 +114,11 @@ class AliasTable:
         for entry in data.get("authors") or []:
             if isinstance(entry, dict) and entry.get("canonical"):
                 table.authors.add_group(str(entry["canonical"]), list(entry.get("aliases") or []))
+        for entry in data.get("related_titles") or []:
+            if isinstance(entry, dict) and entry.get("canonical"):
+                table.related_titles.add_group(
+                    str(entry["canonical"]), list(entry.get("aliases") or [])
+                )
         return table
 
     @classmethod
@@ -119,12 +131,25 @@ class AliasTable:
         return cls.from_dict(data if isinstance(data, dict) else {})
 
     def expand_title(self, text: str | None) -> list[str]:
+        """搜索召回用的标题展开：同一作品译名 + 同系列相关作品（related_titles）。"""
+        variants = self.titles.expand(text)
+        seen = {self.titles.normalize(value) for value in variants}
+        for variant in self.related_titles.expand(text):
+            key = self.related_titles.normalize(variant)
+            if key and key not in seen:
+                seen.add(key)
+                variants.append(variant)
+        return variants
+
+    def expand_title_identity(self, text: str | None) -> list[str]:
+        """作品身份/归并用的标题展开：仅同一作品的不同译名，不含同系列相关作品。"""
         return self.titles.expand(text)
 
     def expand_author(self, text: str | None) -> list[str]:
         return self.authors.expand(text)
 
     def same_title(self, left: str | None, right: str | None) -> bool:
+        """是否同一作品（仅标题别名组；related_titles 不算同一作品）。"""
         return self.titles.same_group(left, right)
 
     def same_author(self, left: str | None, right: str | None) -> bool:

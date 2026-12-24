@@ -5,6 +5,8 @@
 #   2) 归并：标题/作者命中同一别名组视为同一著作/作者；
 #   3) 相关性门控与排序：查询变体逐一与候选标题比较。
 # 说明：同一组内的所有写法互为别名（不区分 canonical 与 alias 的方向）。
+#   3) 归并仅使用 titles / authors（同一著作/同一作者的不同译名）；
+#   4) related_titles 只用于扩大搜索召回，不参与归并/身份判定（如同系列的不同作品）。
 # 维护：新增条目请附来源说明；组内写法需保证指向同一著作/同一作者。
 
 titles:
@@ -49,8 +51,6 @@ titles:
     aliases: ["巨人的陨落", "巨人的隕落", "La Chute des Géants", "Sturz der Titanen", "La caída de los gigantes", "La caduta dei giganti", "Падение гигантов"]
   - canonical: "My Name Is Red"
     aliases: ["我的名字叫红", "我的名字叫紅", "Benim Adım Kırmızı", "Mon nom est Rouge", "Rot ist mein Name", "Me llamo Rojo", "Il mio nome è Rosso", "私の名は紅", "내 이름은 빨강"]
-  - canonical: "Sherlock Holmes"
-    aliases: ["福尔摩斯", "福爾摩斯", "福尔摩斯探案", "福尔摩斯探案集", "福尔摩斯探案全集", "福爾摩斯探案全集", "夏洛克·福尔摩斯", "The Adventures of Sherlock Holmes", "The Complete Sherlock Holmes", "The Memoirs of Sherlock Holmes", "The Return of Sherlock Holmes", "The Case-Book of Sherlock Holmes", "His Last Bow"]
   - canonical: "A Brief History of Time"
     aliases: ["时间简史", "時間簡史", "A Brief History of Time: From the Big Bang to Black Holes", "Une brève histoire du temps", "Eine kurze Geschichte der Zeit", "Historia del tiempo", "Breve storia del tempo", "Uma Breve História do Tempo", "Краткая история времени", "ホーキング、宇宙を語る"]
   - canonical: "The Universe in a Nutshell"
@@ -119,6 +119,14 @@ titles:
     aliases: ["神曲", "神曲·地狱篇", "La Divina Commedia", "Divina Commedia", "Göttliche Komödie", "Divine Comedy"]
   - canonical: "Meditations"
     aliases: ["沉思录", "沉思錄", "马上沉思录"]
+
+# 仅用于搜索召回的相关作品组（不参与归并/身份判定）：
+# 同系列的不同作品（如福尔摩斯的各短篇集）互为「相关」，搜任一写法都能召回整个系列，
+# 但不会被视为同一著作而自动合并。
+related_titles:
+  # 福尔摩斯系列各集是独立作品：搜「福尔摩斯」可召回各集，但各集不会被合并为同一 Work。
+  - canonical: "Sherlock Holmes"
+    aliases: ["福尔摩斯", "福爾摩斯", "福尔摩斯探案", "福尔摩斯探案集", "福尔摩斯探案全集", "福爾摩斯探案全集", "夏洛克·福尔摩斯", "The Adventures of Sherlock Holmes", "The Complete Sherlock Holmes", "The Memoirs of Sherlock Holmes", "The Return of Sherlock Holmes", "The Case-Book of Sherlock Holmes", "His Last Bow"]
 
 authors:
   - canonical: "钱穆"

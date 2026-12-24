@@ -70,3 +70,23 @@ sources:
     options:
       catalog_dir: /home/zhuangbiaowei/Projects/swarmholler
       catalog_dir_env: OBS_SWARMHOLLER_DIR
+
+  manycopies:
+    # Many Copies（manycopies.org）在线保存目录：只读 search API 实时检索；
+    # 仅返回书目元数据，不输出种子/下载链接（见 docs/sources/manycopies.md）。
+    enabled: true
+    timeout_ms: 6000
+    rate_limit_rpm: 30
+    options:
+      search_url: https://manycopies.org/find
+      group: catalog
+
+  sybil_library:
+    # Sybil Library（library.sybilsolutions.ai）公共版权书库：批量同步每小时更新的书目元数据
+    # （站点静态 data/library.json；不下载正文内容文件，见 docs/sources/sybil_library.md）。
+    enabled: true
+    timeout_ms: 15000
+    rate_limit_rpm: 30
+    options:
+      library_url: https://library.sybilsolutions.ai/data/library.json
+      batch_size: 200

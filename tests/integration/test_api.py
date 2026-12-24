@@ -938,7 +938,7 @@ async def test_sources_endpoint_exposes_manifests_and_health(client):
     response = await client.get("/api/v1/sources")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["count"] == 9
+    assert payload["count"] == 11
     by_id = {source["id"]: source for source in payload["sources"]}
     assert by_id["gutenberg"]["supports_live_search"] is True
     assert by_id["doab"]["supports_bulk_sync"] is True
@@ -1146,3 +1146,50 @@ async def test_public_mode_rate_limit_and_api_key(container):
 
         health = await http_client.get("/api/v1/health")
         assert health.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_related_sherlock_collections_recalled_together_but_not_merged(container, client):
+    """同系列不同作品（福尔摩斯各短篇集）：搜索可一起召回，但归并必须保持为不同 Work。"""
+    disable_live_network(container)
+    adventures = AdapterRecord(
+        source_id="gutenberg",
+        source_record_id="SHERLOCK_ADVENTURES",
+        title="The Adventures of Sherlock Holmes",
+        authors=["Arthur Conan Doyle"],
+        language="en",
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.FREE_DOWNLOAD,
+                url="https://www.gutenberg.org/ebooks/1661",
+            )
+        ],
+        metadata_license="public_domain",
+    )
+    returns = AdapterRecord(
+        source_id="gutenberg",
+        source_record_id="SHERLOCK_RETURN",
+        title="The Return of Sherlock Holmes",
+        authors=["Arthur Conan Doyle"],
+        language="en",
+        access_points=[
+            AdapterAccessPoint(
+                access_type=AccessType.FREE_DOWNLOAD,
+                url="https://www.gutenberg.org/ebooks/108",
+            )
+        ],
+        metadata_license="public_domain",
+    )
+    results = await container.ingest.ingest_records([adventures, returns])
+    assert results[0].work_id != results[1].work_id
+    assert results[1].created_work is True
+    assert results[1].decision_type != "auto_merge"
+
+    for query in ("福尔摩斯", "Sherlock Holmes"):
+        response = await client.get("/api/v1/search", params={"q": query})
+        assert response.status_code == 200
+        titles = {item["title"] for item in response.json()["results"]}
+        assert {
+            "The Adventures of Sherlock Holmes",
+            "The Return of Sherlock Holmes",
+        } <= titles

@@ -113,8 +113,9 @@ def match_score(
     if work.original_title:
         work_titles.append(work.original_title)
     if alias_table is not None:
-        record_titles = [v for title in record_titles for v in alias_table.expand_title(title)]
-        work_titles = [v for title in work_titles for v in alias_table.expand_title(title)]
+        # 仅使用同一作品的译名别名；同系列相关作品（related_titles）不能作为合并依据。
+        record_titles = [v for title in record_titles for v in alias_table.expand_title_identity(title)]
+        work_titles = [v for title in work_titles for v in alias_table.expand_title_identity(title)]
     title_sim = max(
         title_similarity(a, b) for a in record_titles for b in work_titles if a and b
     )

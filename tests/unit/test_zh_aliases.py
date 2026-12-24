@@ -258,3 +258,40 @@ def test_giants_my_name_is_red_and_sherlock_aliases() -> None:
     assert {"肯·福莱特", "Ken Follett"} <= set(table.expand_author("肯·福莱特"))
     assert {"奥尔罕·帕慕克", "Orhan Pamuk"} <= set(table.expand_author("奥尔罕·帕慕克"))
     assert {"柯南·道尔", "Arthur Conan Doyle", "Conan Doyle"} <= set(table.expand_author("柯南·道尔"))
+
+
+def test_related_titles_expand_for_recall_but_never_merge_series_works() -> None:
+    table = load_alias_table(REPO_ROOT / "config/aliases.yaml")
+
+    # 搜索召回：搜「福尔摩斯」仍能召回系列各集
+    variants = set(table.expand_title("福尔摩斯"))
+    assert {"The Adventures of Sherlock Holmes", "The Return of Sherlock Holmes"} <= variants
+    planner = QueryPlanner(table)
+    parsed = planner.parse(Query(text="福尔摩斯"))
+    assert {"The Adventures of Sherlock Holmes", "The Return of Sherlock Holmes"} <= set(
+        parsed.title_variants
+    )
+
+    # 身份判定：同系列的不同短篇集不是同一作品
+    assert table.same_title("The Adventures of Sherlock Holmes", "The Return of Sherlock Holmes") is False
+    identity_variants = set(table.expand_title_identity("The Adventures of Sherlock Holmes"))
+    assert "The Return of Sherlock Holmes" not in identity_variants
+
+    # 回归：缺少年份和出版社时，两集不能被自动合并（此前会得到 0.90 auto_merge）
+    record = AdapterRecord(
+        source_id="openlibrary",
+        source_record_id="OL_ADVENTURES",
+        title="The Adventures of Sherlock Holmes",
+        authors=["Arthur Conan Doyle"],
+        language="en",
+    )
+    work = WorkRef(
+        work_id="w_return",
+        title="The Return of Sherlock Holmes",
+        authors=["Arthur Conan Doyle"],
+        language="en",
+    )
+    decision = decide(record, [work], alias_table=table)
+    assert decision.type is not DecisionType.AUTO_MERGE
+    assert not decision.should_merge
+    assert decision.score < 0.86

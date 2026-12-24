@@ -9,10 +9,12 @@ from obs_adapters.doab import DOABAdapter
 from obs_adapters.googlebooks import GoogleBooksAdapter
 from obs_adapters.gutenberg import GutenbergAdapter
 from obs_adapters.internetarchive import InternetArchiveAdapter
+from obs_adapters.manycopies import ManyCopiesAdapter
 from obs_adapters.oapen import OapenAdapter
 from obs_adapters.openlibrary import OpenLibraryAdapter
 from obs_adapters.shuge import ShugeAdapter
 from obs_adapters.standardebooks import StandardEbooksAdapter
+from obs_adapters.sybil_library import SybilLibraryAdapter
 from obs_core.models import AccessType, AdapterQuery, Format
 
 from tests.helpers import fixture_json, fixture_text
@@ -657,3 +659,200 @@ async def test_shuge_search_enriches_top_results():
     assert first.access_points[0].access_type is AccessType.FREE_ONLINE_READ
     assert second.title == "史记三家注"
     assert second.description is None
+
+
+MANYCOPIES_SEARCH_PAYLOAD = {
+    "rows": [
+        {
+            "kind": "book",
+            "key": "libgenrs:fiction:2293",
+            "title": "Pride and Prejudice",
+            "author": "Austen, Jane",
+            "year": "1813",
+            "lang": "English",
+            "format": "epub",
+            "bytes": 456305,
+            "doi": "",
+            "status": "seeding",
+            "btih": "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+            "source_id": "libgenrs:fiction:2293",
+            "record_id": "",
+        },
+        {
+            "kind": "article",
+            "key": "PMC10338796",
+            "title": "Evidence for a memory advantage for prosocial behaviors.",
+            "author": "Urban Levy P; Sklenar AM · Brain and behavior · 2023 Jul",
+            "year": "2023",
+            "lang": "en",
+            "format": "pdf",
+            "doi": "10.1002/brb3.3096",
+            "status": "",
+            "btih": "",
+            "source_id": "md5:3f1c6c4ddd285422091ab2375daccda9",
+            "record_id": "md5:3f1c6c4ddd285422091ab2375daccda9",
+        },
+        {"kind": "record", "title": "", "author": "", "year": "", "lang": "", "format": "", "doi": ""},
+    ],
+    "more": False,
+}
+
+
+@pytest.mark.asyncio
+async def test_manycopies_search_maps_metadata_only_without_magnet_or_hashes():
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://manycopies.org/find").mock(
+            return_value=httpx.Response(200, json=MANYCOPIES_SEARCH_PAYLOAD)
+        )
+        adapter = _adapter(ManyCopiesAdapter)
+        result = await adapter.search(AdapterQuery(text="pride and prejudice", page_size=10))
+        await adapter.aclose()
+    assert route.call_count == 1
+    params = route.calls[0].request.url.params
+    assert params["group"] == "catalog"
+    assert params["q"] == "pride and prejudice"
+    assert params["offset"] == "0"
+
+    assert len(result.records) == 2
+    book, article = result.records
+    assert book.source_record_id == "libgenrs:fiction:2293"
+    assert book.title == "Pride and Prejudice"
+    assert book.authors == ["Austen, Jane"]
+    assert book.language == "en"
+    assert book.published_year == 1813
+    assert book.formats == [Format.EPUB]
+    assert book.access_points == []  # 无 DOI 的非开放条目：仅书目信息，无下载/种子入口
+    assert book.metadata_license == "mixed_item_licenses"
+    assert book.extra["preservation_status"] == "seeding"
+    # 不暴露 btih / magnet / 文件哈希
+    dumped = str(book)
+    assert "deadbeef" not in dumped
+    assert "magnet:" not in dumped
+
+    assert article.authors == ["Urban Levy P", "Sklenar AM"]
+    assert article.doi == "10.1002/brb3.3096"
+    assert len(article.access_points) == 1
+    ap = article.access_points[0]
+    assert ap.access_type is AccessType.METADATA_ONLY
+    assert ap.url == "https://doi.org/10.1002/brb3.3096"
+
+
+@pytest.mark.asyncio
+async def test_manycopies_short_and_isbn_queries_do_not_call_network():
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://manycopies.org/find").mock(
+            return_value=httpx.Response(200, json={"rows": [], "more": False})
+        )
+        adapter = _adapter(ManyCopiesAdapter)
+        short = await adapter.search(AdapterQuery(text="a"))
+        isbn = await adapter.search(AdapterQuery(isbn13="9780141439518"))
+        await adapter.aclose()
+    assert short.records == [] and isbn.records == []
+    assert route.call_count == 0
+
+
+SYBIL_LIBRARY_PAYLOAD = {
+    "books": [
+        {
+            "id": "pride-prejudice",
+            "title": "Pride and Prejudice",
+            "author": "Jane Austen",
+            "written": "1813",
+            "pages": 432,
+            "parts": 61,
+            "group": "Public-domain classics",
+            "groupId": "classics",
+            "cover": "assets/covers/pride-prejudice.jpg",
+            "source": "Public Domain Library",
+            "sourceUrl": "https://www.gutenberg.org/ebooks/1342",
+            "license": "Public domain in the USA",
+            "translator": "",
+            "description": "A novel of manners.",
+            "downloadUrl": "https://publicdomainlibrary.org/uploads/attachments/pride-prejudice.epub",
+            "repoUrl": "",
+            "editionNote": "First edition text",
+            "words": 122000,
+        },
+        {
+            "id": "1-enoch",
+            "title": "1 Enoch",
+            "author": "Multiple authors",
+            "written": "c. 300–100 BC",
+            "group": "Ancient & religious",
+            "groupId": "ancient",
+            "cover": "assets/covers/1-enoch.jpg",
+            "source": "Project Gutenberg #77935",
+            "sourceUrl": "https://www.gutenberg.org/ebooks/77935",
+            "license": "Public domain in the USA",
+            "translator": "R. H. Charles",
+            "description": "Apocalyptic text.",
+            "downloadUrl": "",
+            "repoUrl": "",
+        },
+        {
+            "id": "a-confession",
+            "title": "A Confession",
+            "author": "Leo Tolstoy",
+            "written": "1879–1882",
+            "group": "Existential literature",
+            "groupId": "existential",
+            "cover": "",
+            "source": "Standard Ebooks",
+            "sourceUrl": "https://standardebooks.org/ebooks/leo-tolstoy/a-confession/aylmer-maude",
+            "license": "Public-domain source text · CC0 edition contributions",
+            "translator": "Aylmer Maude",
+            "description": "A short meditation.",
+            "downloadUrl": "",
+            "repoUrl": "https://github.com/standardebooks/leo-tolstoy_a-confession_aylmer-maude",
+        },
+    ]
+}
+
+
+@pytest.mark.asyncio
+async def test_sybil_library_sync_maps_public_domain_metadata_and_paginates():
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.get("https://library.sybilsolutions.ai/data/library.json").mock(
+            return_value=httpx.Response(200, json=SYBIL_LIBRARY_PAYLOAD)
+        )
+        adapter = _adapter(SybilLibraryAdapter, options={"batch_size": 2})
+        first = await adapter.sync_metadata(None)
+        second = await adapter.sync_metadata(first.next_cursor)
+        await adapter.aclose()
+
+    assert route.call_count == 2
+    assert first.done is False and first.next_cursor == "offset:2"
+    assert [r.source_record_id for r in first.records] == ["pride-prejudice", "1-enoch"]
+    assert second.done is True and second.next_cursor is None
+    assert [r.source_record_id for r in second.records] == ["a-confession"]
+
+    pride = first.records[0]
+    assert pride.title == "Pride and Prejudice"
+    assert pride.authors == ["Jane Austen"]
+    assert pride.language == "en"
+    assert pride.published_year == 1813
+    assert pride.subjects == ["Public-domain classics"]
+    assert pride.description == "A novel of manners."
+    assert pride.cover_url == "https://library.sybilsolutions.ai/assets/covers/pride-prejudice.jpg"
+    assert pride.metadata_license == "public_domain"
+    assert pride.source_url == "https://www.gutenberg.org/ebooks/1342"
+    assert pride.formats == [Format.EPUB]
+    types = {ap.access_type: ap for ap in pride.access_points}
+    assert types[AccessType.FREE_DOWNLOAD].url.endswith("pride-prejudice.epub")
+    assert types[AccessType.FREE_DOWNLOAD].format is Format.EPUB
+    assert types[AccessType.FREE_ONLINE_READ].url == "https://www.gutenberg.org/ebooks/1342"
+    assert pride.extra["license"] == "Public domain in the USA"
+    assert pride.extra["edition_note"] == "First edition text"
+
+    enoch = first.records[1]
+    assert enoch.authors == []  # 占位作者不参与作者身份匹配
+    assert enoch.translators == ["R. H. Charles"]
+    assert enoch.published_year is None  # 公元前年代不解析为出版年
+    assert [ap.access_type for ap in enoch.access_points] == [AccessType.FREE_ONLINE_READ]
+    assert enoch.formats == []
+
+    confession = second.records[0]
+    assert confession.published_year == 1879  # 年代范围取首个公元年份
+    assert confession.translators == ["Aylmer Maude"]
+    assert confession.source_url.startswith("https://standardebooks.org/")
+    assert [ap.access_type for ap in confession.access_points] == [AccessType.FREE_ONLINE_READ]

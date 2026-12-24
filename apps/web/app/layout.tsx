@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning>
       <body className="min-h-screen">
         <header className="border-b border-stone-200 bg-white/80 backdrop-blur">
           <div className="obs-container flex h-14 items-center justify-between">

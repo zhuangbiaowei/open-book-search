@@ -86,7 +86,7 @@ def test_repo_registry_verifies_against_builtin_manifests() -> None:
     manifests = load_builtin_adapters({}).manifest_map()
     result = verify_registry(registry, manifests)
     assert result["ok"] is True, result["issues"]
-    assert result["entries"] == 9
+    assert result["entries"] == 11
     assert result["approved"] >= 3
     assert {entry["id"] for entry in registry_entries(registry, status="approved")} == set(manifests)
 

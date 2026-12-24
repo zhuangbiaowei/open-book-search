@@ -46,6 +46,11 @@ async def sync_all_task(ctx: dict[str, Any], max_batches: int = 5) -> list[dict]
     return await container.sync_service.sync_all(max_batches=max_batches)
 
 
+async def sync_sybil_library_task(ctx: dict[str, Any]) -> dict:
+    """Sybil Library 的 registry 每小时发布一次：每小时增量同步其书目元数据。"""
+    return await sync_source_task(ctx, "sybil_library", max_batches=5)
+
+
 async def probe_access_points_task(
     ctx: dict[str, Any], limit: int = 200, source_id: str | None = None
 ) -> dict[str, int]:
@@ -65,6 +70,7 @@ _redis_settings = RedisSettings.from_dsn(_settings.redis_url)
 
 _cron_jobs = [
     cron(sync_all_task, hour=3, minute=0),
+    cron(sync_sybil_library_task, minute=5),
     cron(probe_access_points_task, minute=15),
 ]
 
@@ -73,6 +79,7 @@ class WorkerSettings:
     functions = [
         sync_source_task,
         sync_all_task,
+        sync_sybil_library_task,
         probe_access_points_task,
         index_rebuild_task,
     ]

@@ -73,6 +73,7 @@ def test_plan_routes_text_query_to_live_capable_sources_only() -> None:
         "googlebooks",
         "shuge",
         "swarmholler",
+        "manycopies",
     }
     assert "doab" not in plan.live_sources
     assert "standardebooks" not in plan.live_sources
@@ -99,4 +100,5 @@ def test_plan_author_query_includes_author_capable_sources() -> None:
     plan = planner.plan(parsed, _manifests())
     assert "gutenberg" in plan.live_sources
     assert "openlibrary" in plan.live_sources
+    assert "manycopies" in plan.live_sources
     assert "shuge" not in plan.live_sources
