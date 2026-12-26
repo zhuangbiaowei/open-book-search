@@ -1,0 +1,40 @@
+# 人工核验的资源入口（verified_links 连接器）
+# 说明：用于没有公开 API/不允许程序化抓取的电子书平台（如 Kobo、HyRead）；
+#      只登记已人工确认的资源详情页与显式获取条件，不猜测、不拼接 URL。
+# 每个条目必须提供 source_url（详情页）以及 access_points（由平台页面明确给出的获取方式）。
+resources:
+  - id: kobo-tw-shengbide-zangli
+    title: "聖彼得的送葬隊伍"
+    aliases: ["圣彼得的葬礼", "聖彼得的葬禮", "圣彼得的送葬队伍", "ペテロの葬列"]
+    authors: ["宮部美幸"]
+    author_aliases: ["宫部美雪", "宫部美幸", "宮部美雪", "宮部みゆき"]
+    language: zh
+    publisher: Kobo
+    source_url: https://www.kobo.com/tw/zh/ebook/WJDU5pBIGDaSYLdf4zp7mA
+    metadata_license: curated_manual_verification
+    extra_note: "Kobo 台湾站繁体中文版；与简体版 ISBN 9787559629524 为不同版本。"
+    access_points:
+      - access_type: purchase
+        url: https://www.kobo.com/tw/zh/ebook/WJDU5pBIGDaSYLdf4zp7mA
+        format: unknown
+        region: TW
+        requires_auth: true
+        drm_free: null
+
+  - id: hyread-tw-shengbide-zangli
+    title: "聖彼得的送葬隊伍"
+    aliases: ["圣彼得的葬礼", "聖彼得的葬禮", "圣彼得的送葬队伍", "ペテロの葬列"]
+    authors: ["宮部美幸"]
+    author_aliases: ["宫部美雪", "宫部美幸", "宮部美雪", "宮部みゆき"]
+    language: zh
+    publisher: HyRead ebook
+    source_url: https://ebook.hyread.com.tw/bookDetail.jsp?id=337063
+    metadata_license: curated_manual_verification
+    extra_note: "HyRead 繁体中文版；台湾地区图书馆借阅/购买入口，与简体版为不同版本。"
+    access_points:
+      - access_type: library_borrow
+        url: https://ebook.hyread.com.tw/bookDetail.jsp?id=337063
+        format: unknown
+        region: TW
+        requires_auth: true
+        drm_free: null

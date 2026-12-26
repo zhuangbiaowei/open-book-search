@@ -66,6 +66,7 @@ class QueryPlanner:
             access_type=query.access_type,
             format=query.format,
             sort=query.sort,
+            downloadable=bool(query.downloadable),
             page=max(1, query.page or 1),
             page_size=min(50, max(1, query.page_size or 20)),
         )

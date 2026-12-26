@@ -24,6 +24,7 @@ BUILTIN_MODULES: tuple[str, ...] = (
     "swarmholler",
     "manycopies",
     "sybil_library",
+    "verified_links",
 )
 
 ENTRY_POINT_GROUP = "obs.adapters"

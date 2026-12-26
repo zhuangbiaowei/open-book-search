@@ -1,0 +1,18 @@
+{
+  "measured_at": "2026-12-24",
+  "dataset": "tests/e2e-config deterministic seed (2 works: Pride and Prejudice with free_download + free_online_read; The Jungle Book metadata_only)",
+  "metrics": {
+    "results": 2,
+    "access_coverage": 0.5,
+    "authorized_free_download_coverage": 0.5,
+    "entry_validity_rate": null,
+    "edition_link_rate": 1.0,
+    "version_match_accuracy_audited": 1.0,
+    "version_audit_samples": 3,
+    "version_audit_note": "Acceptance suite Case 1 (Kobo/HyRead traditional edition, 2 links) + Case 2 (Gutenberg English edition, 1 link)"
+  },
+  "notes": [
+    "entry_validity_rate requires Availability Checker probes; baseline records null before probes.",
+    "Search responses do not wait for resource discovery; discovery per-source timeout defaults to 1.8s with 6h success / 10m failure cache."
+  ]
+}

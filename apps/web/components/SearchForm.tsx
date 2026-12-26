@@ -18,6 +18,15 @@ export function SearchForm({ values = {} }: { values?: FormValues }) {
           搜索
         </button>
       </div>
+      <label className="flex items-center gap-2 text-xs text-stone-600">
+        <input
+          type="checkbox"
+          name="downloadable"
+          value="true"
+          defaultChecked={values.downloadable === "true"}
+        />
+        仅显示可下载
+      </label>
       <details className="text-sm text-stone-600">
         <summary className="cursor-pointer select-none hover:text-accent">高级筛选</summary>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

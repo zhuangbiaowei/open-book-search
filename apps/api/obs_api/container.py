@@ -8,7 +8,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from obs_adapters.config import load_source_configs
@@ -28,6 +30,7 @@ from sqlalchemy import text
 from obs_api.availability import AvailabilityService
 from obs_api.cache import InMemoryCache, RedisCache
 from obs_api.db import make_engine, make_session_factory
+from obs_api.discovery import ResourceDiscoveryService
 from obs_api.feedback_service import FeedbackService
 from obs_api.indexing import rebuild_index
 from obs_api.ingest import IngestService
@@ -36,6 +39,7 @@ from obs_api.resilience import RedisCircuitBreaker, RedisRateLimiter
 from obs_api.search_service import SearchService
 from obs_api.settings import Settings
 from obs_api.source_service import SourceService
+from obs_api.swarmholler_service import SwarmhollerService
 from obs_api.sync_service import SyncService
 from obs_api.translation import TranslationLookup
 from obs_api.work_service import WorkService
@@ -59,6 +63,9 @@ class Container:
         self.sync_service: SyncService | None = None
         self.availability: AvailabilityService | None = None
         self.feedback_service: FeedbackService | None = None
+        self.discovery: ResourceDiscoveryService | None = None
+        self.swarmholler: SwarmhollerService | None = None
+        self._background_tasks: set[Any] = set()
         self.translation_lookup: TranslationLookup | None = None
         self.ranking_config: RankingConfig | None = None
         self.resolve_config: ResolveConfig | None = None
@@ -75,6 +82,8 @@ class Container:
         m.describe("obs_source_requests_total", "Live source requests by outcome", "counter")
         m.describe("obs_source_duration_seconds", "Live source latency per source", "histogram")
         m.describe("obs_availability_checks_total", "Availability probe results by status", "counter")
+        m.describe("obs_discovery_requests_total", "Resource discovery requests by outcome", "counter")
+        m.describe("obs_discovery_duration_seconds", "Resource discovery latency by outcome", "histogram")
         m.describe("obs_index_docs_total", "Indexed work documents", "gauge")
         m.describe("obs_source_health", "Source health status (1 = current status)", "gauge")
         m.describe("obs_source_circuit_state", "Source circuit breaker state (1 = open)", "gauge")
@@ -120,6 +129,35 @@ class Container:
         self.registry = load_builtin_adapters(configs, limiter=limiter, breaker=breaker)
         load_entry_point_adapters(self.registry, configs, limiter=limiter, breaker=breaker)
 
+        swarm_adapter = self.registry.get("swarmholler")
+        swarm_options = swarm_adapter.config.options if swarm_adapter is not None else {}
+        env_catalog = swarm_options.get("catalog_dir_env")
+        swarm_catalog_dir = (
+            os.environ.get(str(env_catalog))
+            if env_catalog and os.environ.get(str(env_catalog))
+            else swarm_options.get("catalog_dir", "/home/zhuangbiaowei/Projects/swarmholler")
+        )
+        cli_option = swarm_options.get("cli_path")
+        cli_path = (
+            Path(str(cli_option))
+            if cli_option
+            else Path(str(swarm_catalog_dir)) / "swarmholler"
+        )
+        download_option = swarm_options.get("download_dir")
+        download_dir = (
+            Path(str(download_option))
+            if download_option
+            else Path(str(swarm_catalog_dir)) / "downloads"
+        )
+        self.swarmholler = SwarmhollerService(
+            catalog_dir=str(swarm_catalog_dir),
+            cli_path=cli_path,
+            download_dir=download_dir,
+            download_enabled=bool(swarm_options.get("download_enabled", True)),
+            search_timeout_seconds=float(swarm_options.get("search_timeout_seconds", 30.0)),
+            stall_timeout_seconds=float(swarm_options.get("stall_timeout_seconds", 180.0)),
+        )
+
         self.ranking_config = load_ranking_config(settings.ranking_config_path)
         self.resolve_config = load_resolve_config(settings.resolve_config_path)
         self.alias_table = load_alias_table(settings.aliases_config_path)
@@ -137,6 +175,16 @@ class Container:
             settings.source_record_ttl_days,
             self.alias_table,
         )
+        self.discovery = ResourceDiscoveryService(
+            self.session_factory,
+            self.registry,
+            self.ingest,
+            self.alias_table,
+            self.resolve_config,
+            settings,
+            metrics=self.metrics,
+            translation_lookup=self.translation_lookup,
+        )
         self.search_service = SearchService(
             settings=settings,
             session_factory=self.session_factory,
@@ -149,8 +197,12 @@ class Container:
             alias_table=self.alias_table,
             metrics=self.metrics,
             translation_lookup=self.translation_lookup,
+            discovery=self.discovery,
+            swarmholler=self.swarmholler,
         )
-        self.work_service = WorkService(self.session_factory)
+        self.work_service = WorkService(
+            self.session_factory, settings=settings, swarmholler=self.swarmholler
+        )
         self.source_service = SourceService(self.session_factory, self.registry)
         self.sync_service = SyncService(self.session_factory, self.registry, self.ingest)
         self.availability = AvailabilityService(
@@ -166,6 +218,13 @@ class Container:
         self.started = True
 
     async def shutdown(self) -> None:
+        for task in list(self._background_tasks):
+            task.cancel()
+        if self._background_tasks:
+            await asyncio.gather(*self._background_tasks, return_exceptions=True)
+            self._background_tasks.clear()
+        if self.swarmholler is not None:
+            await self.swarmholler.shutdown()
         if self.registry is not None:
             await self.registry.aclose()
         if self.redis is not None:
@@ -255,6 +314,30 @@ class Container:
         if self.ingest is not None:
             self.ingest.resolve_config = self.resolve_config
             self.ingest.alias_table = self.alias_table
+        if self.discovery is not None:
+            self.discovery.alias_table = self.alias_table
+            self.discovery.resolve_config = self.resolve_config
+            self.discovery.translation = self.translation_lookup
+        if self.swarmholler is not None:
+            swarm_adapter = self.registry.get("swarmholler")
+            if swarm_adapter is not None:
+                opts = swarm_adapter.config.options
+                env_catalog = opts.get("catalog_dir_env")
+                catalog_dir = (
+                    os.environ.get(str(env_catalog))
+                    if env_catalog and os.environ.get(str(env_catalog))
+                    else opts.get("catalog_dir")
+                )
+                if catalog_dir:
+                    self.swarmholler.catalog_dir = Path(str(catalog_dir))
+                if opts.get("cli_path"):
+                    self.swarmholler.cli_path = Path(str(opts["cli_path"]))
+                if opts.get("download_dir"):
+                    self.swarmholler.download_dir = Path(str(opts["download_dir"]))
+                self.swarmholler.download_enabled = bool(opts.get("download_enabled", True))
+                self.swarmholler.stall_timeout_seconds = float(
+                    opts.get("stall_timeout_seconds", 180.0)
+                )
         if self.registry is not None:
             try:
                 async with self.session_factory() as session:

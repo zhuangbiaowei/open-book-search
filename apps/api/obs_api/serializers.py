@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import obs_core.models as core
 from obs_core.models import ACCESS_TYPE_LABELS, AccessStatus
+from obs_core.normalize import normalize_title
 from obs_core.rank import best_access_point
 
 
@@ -25,6 +26,9 @@ def access_brief(point: core.CandidateAccess | None) -> dict[str, Any] | None:
         "currency": point.currency,
         "requires_auth": point.requires_auth,
         "last_checked_at": point.last_checked_at,
+        "edition_id": getattr(point, "edition_id", None),
+        "edition_title": getattr(point, "edition_title", None),
+        "edition_language": getattr(point, "edition_language", None),
     }
 
 
@@ -64,8 +68,42 @@ def _cover_of_work(work: core.Work) -> str | None:
     return None
 
 
+def _resource_download_info(
+    resource: Any,
+    edition: Any,
+    capability: Callable[[str, str | None, str | None], tuple[bool, str | None]] | None,
+) -> dict[str, Any] | None:
+    raw = resource.raw if isinstance(getattr(resource, "raw", None), dict) else {}
+    extra = raw.get("extra") if isinstance(raw.get("extra"), dict) else {}
+    meta = extra.get("swarmholler_download") if isinstance(extra, dict) else None
+    if not isinstance(meta, dict) or not meta.get("md5") or not meta.get("source_id"):
+        return None
+    catalog = str(meta.get("catalog") or "books")
+    md5 = str(meta.get("md5") or "")
+    source_id = str(meta.get("source_id") or "")
+    available, reason = (
+        capability(catalog, md5, source_id)
+        if capability is not None
+        else (False, "unavailable")
+    )
+    return {
+        "provider": "swarmholler",
+        "resource_id": resource.id,
+        "source_id": resource.source_id,
+        "edition_id": edition.id,
+        "edition_title": edition.title,
+        "edition_language": edition.language,
+        "format": resource.format.value,
+        "catalog": catalog,
+        "available": available,
+        "unavailable_reason": None if available else reason,
+    }
+
+
 def serialize_work_detail(
-    work: core.Work, sources: dict[str, Any] | None = None
+    work: core.Work,
+    sources: dict[str, Any] | None = None,
+    download_capability: Callable[[str, str | None, str | None], tuple[bool, str | None]] | None = None,
 ) -> dict[str, Any]:
     sources = sources or {}
     metadata_sources: list[dict[str, Any]] = []
@@ -94,6 +132,7 @@ def serialize_work_detail(
     ]
 
     editions_out: list[dict[str, Any]] = []
+    primary_edition = work.editions[0] if work.editions else None
     for edition in work.editions:
         resources_out = []
         for resource in edition.resources:
@@ -102,6 +141,7 @@ def serialize_work_detail(
                 {
                     "resource_id": resource.id,
                     "source_id": resource.source_id,
+                    "source_record_id": resource.source_record_id,
                     "source_name": getattr(row, "name", resource.source_id),
                     "format": resource.format.value,
                     "language": resource.language,
@@ -110,8 +150,19 @@ def serialize_work_detail(
                     "access_points": [
                         access_full(point, resource.source_id) for point in resource.access_points
                     ],
+                    "download": _resource_download_info(
+                        resource, edition, download_capability
+                    ),
                 }
             )
+        variant_note = None
+        if primary_edition is not None and edition.id != primary_edition.id:
+            if edition.language != primary_edition.language:
+                variant_note = (
+                    f"语言不同：{edition.language or '未知'}（主版本：{primary_edition.language or '未知'}）"
+                )
+            elif normalize_title(edition.title) != normalize_title(primary_edition.title):
+                variant_note = "不同译名/版本"
         editions_out.append(
             {
                 "edition_id": edition.id,
@@ -129,6 +180,7 @@ def serialize_work_detail(
                 "cover_url": edition.cover_url,
                 "toc": edition.toc,
                 "subjects": edition.subjects,
+                "variant_note": variant_note,
                 "resources": resources_out,
             }
         )
@@ -151,7 +203,11 @@ def serialize_work_detail(
     }
 
 
-def serialize_edition_detail(edition: core.Edition, sources: dict[str, Any] | None = None) -> dict[str, Any]:
+def serialize_edition_detail(
+    edition: core.Edition,
+    sources: dict[str, Any] | None = None,
+    download_capability: Callable[[str, str | None, str | None], tuple[bool, str | None]] | None = None,
+) -> dict[str, Any]:
     sources = sources or {}
     all_points = [point for resource in edition.resources for point in resource.access_points]
     resources_out = []
@@ -161,6 +217,7 @@ def serialize_edition_detail(edition: core.Edition, sources: dict[str, Any] | No
             {
                 "resource_id": resource.id,
                 "source_id": resource.source_id,
+                "source_record_id": resource.source_record_id,
                 "source_name": getattr(row, "name", resource.source_id),
                 "format": resource.format.value,
                 "language": resource.language,
@@ -169,6 +226,7 @@ def serialize_edition_detail(edition: core.Edition, sources: dict[str, Any] | No
                 "access_points": [
                     access_full(point, resource.source_id) for point in resource.access_points
                 ],
+                "download": _resource_download_info(resource, edition, download_capability),
             }
         )
     return {
@@ -192,8 +250,36 @@ def serialize_edition_detail(edition: core.Edition, sources: dict[str, Any] | No
     }
 
 
-def serialize_search_item(candidate: core.WorkCandidate, score: Any = None) -> dict[str, Any]:
+def serialize_search_item(
+    candidate: core.WorkCandidate,
+    score: Any = None,
+    download_capability: Callable[[str, str | None, str | None], tuple[bool, str | None]] | None = None,
+) -> dict[str, Any]:
     primary = best_access_point(candidate.access_points)
+    downloads_out: list[dict[str, Any]] = []
+    for download in getattr(candidate, "downloads", []) or []:
+        available, reason = (
+            download_capability(
+                download.catalog,
+                download.md5,
+                download.download_source_id,
+            )
+            if download_capability is not None
+            else (False, "unavailable")
+        )
+        downloads_out.append(
+            {
+                "resource_id": download.resource_id,
+                "edition_id": download.edition_id,
+                "edition_title": download.edition_title,
+                "edition_language": download.edition_language,
+                "format": download.format.value,
+                "source_id": download.source_id,
+                "provider": "swarmholler",
+                "available": available,
+                "unavailable_reason": None if available else reason,
+            }
+        )
     formats: list[str] = []
     for edition in candidate.editions:
         for fmt in edition.formats:
@@ -218,6 +304,7 @@ def serialize_search_item(candidate: core.WorkCandidate, score: Any = None) -> d
         "available_formats": formats,
         "primary_access": access_brief(primary),
         "access_points": [access_brief(point) for point in candidate.access_points[:20]],
+        "downloads": downloads_out,
         "source_ids": candidate.source_ids,
     }
     if score is not None:

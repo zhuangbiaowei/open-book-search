@@ -36,6 +36,10 @@ class SearchResponse(BaseModel):
     cache: str = "miss"
     queried_sources: list[str] | None = None
     translated_variants: list[str] | None = None
+    wikidata_qid: str | None = None
+    translation_status: str | None = None
+    translation_error: str | None = None
+    discovery_scheduled: int | None = None
 
 
 class WorkDetailResponse(BaseModel):
@@ -127,3 +131,4 @@ class FeedbackResponse(BaseModel):
     id: str
     status: str
     kind: str
+

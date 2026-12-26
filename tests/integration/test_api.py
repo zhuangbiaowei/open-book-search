@@ -938,7 +938,7 @@ async def test_sources_endpoint_exposes_manifests_and_health(client):
     response = await client.get("/api/v1/sources")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["count"] == 11
+    assert payload["count"] == 12
     by_id = {source["id"]: source for source in payload["sources"]}
     assert by_id["gutenberg"]["supports_live_search"] is True
     assert by_id["doab"]["supports_bulk_sync"] is True
@@ -1193,3 +1193,47 @@ async def test_related_sherlock_collections_recalled_together_but_not_merged(con
             "The Adventures of Sherlock Holmes",
             "The Return of Sherlock Holmes",
         } <= titles
+
+
+@pytest.mark.asyncio
+async def test_broad_query_paginates_live_source_with_has_more(container, client):
+    """宽泛查询（如「罗马」）应能继续翻页，而不是被单源 8 条上限截断。"""
+    from tests.integration.conftest import disable_live_network
+
+    disable_live_network(container)
+    adapter = container.registry.get("swarmholler")
+    assert adapter is not None
+
+    async def paginated_search(query):
+        start = (query.page - 1) * query.page_size
+        records = [
+            AdapterRecord(
+                source_id="swarmholler",
+                source_record_id=f"broad-{start + i}",
+                title=f"罗马测试书 {start + i}",
+                authors=["测试作者"],
+                language="zh",
+                metadata_license="mixed_local_catalog",
+            )
+            for i in range(1, query.page_size + 1)
+        ]
+        return AdapterSearchResult(source_id="swarmholler", records=records, total=None)
+
+    adapter.search = paginated_search  # type: ignore[method-assign]
+    first = await client.get("/api/v1/search", params={"q": "罗马", "page_size": 20})
+    await container.search_service.wait_for_background()
+    assert first.status_code == 200
+    payload = first.json()
+    assert len(payload["results"]) == 20
+    assert payload["has_more"] is True
+
+    second = await client.get("/api/v1/search", params={"q": "罗马", "page_size": 20, "page": 2})
+    await container.search_service.wait_for_background()
+    assert second.status_code == 200
+    payload2 = second.json()
+    assert payload2["results"]
+    assert payload2["has_more"] is True
+    # 第二页返回了第一页之外的新结果
+    assert {item["title"] for item in payload2["results"]} - {
+        item["title"] for item in payload["results"]
+    }

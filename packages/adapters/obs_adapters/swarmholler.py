@@ -82,6 +82,16 @@ MANIFEST = AdapterManifest(
 
 _OPEN_ACCESS_CATALOGS = {"arxiv", "papers"}
 _TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+_MD5_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _download_meta(catalog: str, md5: Any, source_id: Any) -> dict[str, str] | None:
+    """把可映射到 Swarmholler CLI 下载的元数据写入 extra（仅内部使用，不直接暴露给客户端）。"""
+    digest = str(md5 or "").strip().lower()
+    sid = str(source_id if source_id is not None else "").strip()
+    if not _MD5_RE.fullmatch(digest) or not sid:
+        return None
+    return {"catalog": catalog, "md5": digest, "source_id": sid}
 
 
 def _split_authors(value: Any) -> list[str]:
@@ -223,9 +233,11 @@ class SwarmhollerAdapter(BaseAdapter):
                 ] or rows
             per_catalog.append(rows)
 
-        # 各目录轮询合并（保证多目录都有机会进入第一页），按 (标题, 作者) 去重
+        # 各目录轮询合并（保证多目录都有机会进入第一页）。
+        # 去重键必须包含格式：同书名、同作者的不同格式（如 epub / pdf）是不同资源，不能合并掉；
+        # 否则一种格式的下载映射会随返回顺序被丢弃，导致下载按钮关联错资源或消失。
         merged: list[AdapterRecord] = []
-        seen: set[tuple[str, str]] = set()
+        seen: set[tuple[str, str, tuple[str, ...]]] = set()
         index = 0
         while True:
             progressed = False
@@ -233,7 +245,12 @@ class SwarmhollerAdapter(BaseAdapter):
                 if index < len(rows):
                     progressed = True
                     record = rows[index]
-                    key = (record.title.strip().lower(), "|".join(record.authors).lower())
+                    formats = tuple(sorted({fmt.value for fmt in record.formats})) or ("unknown",)
+                    key = (
+                        record.title.strip().lower(),
+                        "|".join(record.authors).lower(),
+                        formats,
+                    )
                     if key not in seen:
                         seen.add(key)
                         merged.append(record)
@@ -249,7 +266,8 @@ class SwarmhollerAdapter(BaseAdapter):
         records: list[AdapterRecord] = []
         with self._connect(path) as db:
             rows = db.execute(
-                "select id, title, author, year, lang, format, source_id from books "
+                "select id, title, author, year, lang, format, source_id, "
+                "lower(hex(md5)) as md5 from books "
                 "where id in (select rowid from words where words match ? limit ?)",
                 (expression, limit),
             ).fetchall()
@@ -260,6 +278,10 @@ class SwarmhollerAdapter(BaseAdapter):
             title = str(row["title"] or "").strip()
             if not title:
                 continue
+            extra: dict[str, Any] = {"catalog": "swarmholler", "local_catalog": "swarmholler.db"}
+            download = _download_meta("books", row["md5"], row["source_id"])
+            if download:
+                extra["swarmholler_download"] = download
             records.append(
                 AdapterRecord(
                     source_id=self.source_id,
@@ -271,7 +293,7 @@ class SwarmhollerAdapter(BaseAdapter):
                     formats=[normalize_format(row["format"])] if row["format"] else [],
                     access_points=[],
                     metadata_license="mixed_local_catalog",
-                    extra={"catalog": "swarmholler", "local_catalog": "swarmholler.db"},
+                    extra=extra,
                 )
             )
         return records
@@ -280,7 +302,8 @@ class SwarmhollerAdapter(BaseAdapter):
         records: list[AdapterRecord] = []
         with self._connect(path) as db:
             rows = db.execute(
-                "select family, id, title, author, year, lang, extension from books "
+                "select family, id, title, author, year, lang, extension, "
+                "lower(hex(md5)) as md5 from books "
                 "where rowid in (select rowid from terms where terms match ? limit ?)",
                 (expression, limit),
             ).fetchall()
@@ -288,6 +311,12 @@ class SwarmhollerAdapter(BaseAdapter):
             title = str(row["title"] or "").strip()
             if not title:
                 continue
+            extra = {"catalog": "libgen", "local_catalog": "libgen.db"}
+            download = _download_meta(
+                "libgen", row["md5"], f"libgenrs:{row['family']}:{row['id']}"
+            )
+            if download:
+                extra["swarmholler_download"] = download
             records.append(
                 AdapterRecord(
                     source_id=self.source_id,
@@ -299,7 +328,7 @@ class SwarmhollerAdapter(BaseAdapter):
                     formats=[normalize_format(row["extension"])] if row["extension"] else [],
                     access_points=[],
                     metadata_license="mixed_local_catalog",
-                    extra={"catalog": "libgen", "local_catalog": "libgen.db"},
+                    extra=extra,
                 )
             )
         return records

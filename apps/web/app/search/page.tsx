@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { AccessBadge, StatusBadge } from "@/components/Badges";
+import { ResourceDownloadButton } from "@/components/ResourceDownloadButton";
 import { SearchForm } from "@/components/SearchForm";
 import { type ApiError, type SearchResponse, apiGet } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -20,6 +21,7 @@ const KEYS = [
   "access_type",
   "format",
   "sort",
+  "downloadable",
   "page",
   "page_size",
 ] as const;
@@ -174,7 +176,11 @@ export default async function SearchPage({
                             rel="noreferrer noopener"
                             className="obs-btn px-3 py-1.5 text-xs"
                           >
-                            {item.primary_access.access_type_label} · {item.primary_access.source_id} ↗
+                            {item.primary_access.access_type_label} · {item.primary_access.source_id}
+                            {item.primary_access.edition_language
+                              ? ` · ${item.primary_access.edition_language}`
+                              : ""}{" "}
+                            ↗
                           </a>
                           <StatusBadge status={item.primary_access.status} />
                           <span className="text-xs text-stone-400">
@@ -182,6 +188,10 @@ export default async function SearchPage({
                           </span>
                         </>
                       )}
+                      {!item.primary_access && (
+                        <span className="text-xs text-stone-500">暂未找到可用获取入口</span>
+                      )}
+                      <ResourceDownloadButton options={item.downloads ?? []} />
                       <Link
                         href={`/works/${item.work_id}`}
                         className="text-xs text-accent underline decoration-dotted"

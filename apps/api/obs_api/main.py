@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from obs_api.container import Container
 from obs_api.errors import OBSException
-from obs_api.routers import admin, feedback, health, search, sources, works
+from obs_api.routers import admin, feedback, health, search, sources, swarmholler, works
 from obs_api.routers import metrics as metrics_router
 from obs_api.settings import Settings
 
@@ -202,6 +202,7 @@ def create_app(container: Container | None = None, settings: Settings | None = N
     app.include_router(search.router)
     app.include_router(works.router)
     app.include_router(sources.router)
+    app.include_router(swarmholler.router)
     app.include_router(feedback.router)
     app.include_router(health.router)
     app.include_router(admin.router)

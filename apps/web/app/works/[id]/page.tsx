@@ -2,9 +2,34 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AccessBadge, StatusBadge } from "@/components/Badges";
+import { DiscoveryActions } from "@/components/DiscoveryActions";
 import { FeedbackButton } from "@/components/FeedbackButton";
-import { type WorkDetail, apiGet } from "@/lib/api";
-import { SOURCE_KIND_LABELS, formatDate } from "@/lib/format";
+import { ResourceDownloadButton } from "@/components/ResourceDownloadButton";
+import { type AccessPointFull, type WorkDetail, apiGet } from "@/lib/api";
+import { SOURCE_KIND_LABELS, accessLabel, formatDate } from "@/lib/format";
+
+const ACCESS_ORDER = [
+  "free_download",
+  "free_online_read",
+  "library_borrow",
+  "institutional_subscription",
+  "purchase",
+  "metadata_only",
+  "unknown_entitlement",
+];
+
+function conditionLabels(point: AccessPointFull): string[] {
+  const labels: string[] = [];
+  if (point.requires_auth) labels.push("需要登录/权限");
+  if (point.price !== null && point.price !== undefined) {
+    labels.push(`${point.currency ?? ""} ${point.price}`.trim());
+  }
+  if (point.region) labels.push(`地区：${point.region}`);
+  if (point.drm_free === true) labels.push("无 DRM");
+  else if (point.drm_free === false) labels.push("受 DRM 限制");
+  else labels.push("DRM 未确认");
+  return labels;
+}
 
 export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -20,6 +45,30 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
   }
 
   const work = data;
+  const allPoints = work.editions.flatMap((edition) =>
+    edition.resources.flatMap((resource) =>
+      resource.access_points.map((point) => ({ point, resource, edition })),
+    ),
+  );
+  const usablePoints = allPoints.filter(
+    ({ point }) => point.access_type !== "metadata_only" && point.status !== "broken",
+  );
+  const downloadOptions = work.editions.flatMap((edition) =>
+    edition.resources.flatMap((resource) =>
+      resource.download
+        ? [
+            {
+              resource_id: resource.download.resource_id,
+              edition_title: resource.download.edition_title ?? edition.title,
+              edition_language: resource.download.edition_language ?? edition.language,
+              format: resource.download.format ?? resource.format,
+              available: Boolean(resource.download.available),
+              unavailable_reason: resource.download.unavailable_reason,
+            },
+          ]
+        : [],
+    ),
+  );
 
   return (
     <article className="space-y-8">
@@ -84,16 +133,40 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
       </header>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">获取这本书</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <ResourceDownloadButton options={downloadOptions} />
+            <DiscoveryActions workId={work.work_id} hasEntries={allPoints.length > 0} />
+          </div>
+        </div>
+
+        <h3 className="text-base font-semibold">
           版本与获取入口
           <span className="ml-2 text-sm font-normal text-stone-500">共 {work.editions.length} 个版本</span>
-        </h2>
+        </h3>
+
+        {usablePoints.length === 0 && (
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-600">
+            <p className="font-medium text-stone-800">暂未找到可用获取入口</p>
+            <p className="mt-1 text-xs text-stone-500">
+              这不代表这本书没有电子版；当前仅保留书目信息，可点击“查找可用获取渠道”或稍后重试。
+            </p>
+          </div>
+        )}
 
         {work.editions.map((edition) => (
           <div key={edition.edition_id} className="obs-card overflow-hidden">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 bg-stone-50/60 px-5 py-3">
               <div className="min-w-0">
-                <h3 className="text-sm font-medium">{edition.title}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="text-sm font-medium">{edition.title}</h4>
+                  {edition.variant_note && (
+                    <span className="obs-badge border-amber-200 bg-amber-50 text-amber-800">
+                      {edition.variant_note}
+                    </span>
+                  )}
+                </div>
                 <p className="mt-0.5 text-xs text-stone-500">
                   {[
                     edition.publisher,
@@ -112,65 +185,102 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
             </div>
 
             <div className="divide-y divide-stone-100">
-              {edition.resources.map((resource) => (
-                <div key={resource.resource_id} className="space-y-2 px-5 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
-                    <span>
-                      来源：<span className="font-medium text-stone-700">{resource.source_name}</span>
-                      {resource.format !== "unknown" ? ` · ${resource.format.toUpperCase()}` : ""}
-                      {resource.metadata_license ? ` · 元数据许可：${resource.metadata_license}` : ""}
-                    </span>
-                    {resource.source_url && (
-                      <a
-                        href={resource.source_url}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="hover:text-accent"
-                      >
-                        书目页 ↗
-                      </a>
-                    )}
-                  </div>
-
-                  <ul className="space-y-2">
-                    {resource.access_points.map((point) => (
-                      <li
-                        key={point.id}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-stone-200 px-3 py-2"
-                      >
-                        <AccessBadge type={point.access_type} />
+              {edition.resources.map((resource) => {
+                const grouped = new Map<string, AccessPointFull[]>();
+                for (const point of resource.access_points) {
+                  const bucket = grouped.get(point.access_type) ?? [];
+                  bucket.push(point);
+                  grouped.set(point.access_type, bucket);
+                }
+                const orderedTypes = [
+                  ...ACCESS_ORDER.filter((type) => grouped.has(type)),
+                  ...[...grouped.keys()].filter((type) => !ACCESS_ORDER.includes(type)),
+                ];
+                return (
+                  <div
+                    key={resource.resource_id}
+                    className="space-y-3 px-5 py-4"
+                    data-testid="work-resource"
+                    data-resource-id={resource.resource_id}
+                    data-resource-format={resource.format}
+                    data-download-available={
+                      resource.download ? String(Boolean(resource.download.available)) : "false"
+                    }
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                      <span>
+                        来源：<span className="font-medium text-stone-700">{resource.source_name}</span>
+                        {resource.format !== "unknown" ? ` · ${resource.format.toUpperCase()}` : ""}
+                        {resource.language ? ` · ${resource.language}` : ""}
+                        {resource.metadata_license ? ` · 元数据许可：${resource.metadata_license}` : ""}
+                      </span>
+                      {resource.source_url && (
                         <a
-                          href={point.url}
+                          href={resource.source_url}
                           target="_blank"
                           rel="noreferrer noopener"
-                          className="text-sm font-medium text-accent underline decoration-dotted underline-offset-2 hover:text-teal-800"
+                          className="hover:text-accent"
                         >
-                          前往获取 ↗
+                          查看资源详情页 ↗
                         </a>
-                        {point.price !== null && (
-                          <span className="text-sm text-stone-700">
-                            {point.currency ?? ""} {point.price}
-                          </span>
-                        )}
-                        {point.requires_auth && (
-                          <span className="text-xs text-stone-500">需要登录/借阅权限</span>
-                        )}
-                        <StatusBadge status={point.status} />
-                        <span className="text-xs text-stone-400">
-                          最近验证：{formatDate(point.last_checked_at)}
-                          {point.http_status ? ` · HTTP ${point.http_status}` : ""}
-                        </span>
-                        <span className="ml-auto">
-                          <FeedbackButton targetUrl={point.url} workId={work.work_id} />
-                        </span>
-                      </li>
-                    ))}
-                    {resource.access_points.length === 0 && (
-                      <li className="text-xs text-stone-400">暂无可用获取入口</li>
+                      )}
+                    </div>
+
+                    {orderedTypes.length === 0 && (
+                      <p className="text-xs text-stone-400">该来源暂无已验证获取入口</p>
                     )}
-                  </ul>
-                </div>
-              ))}
+
+                    {orderedTypes.map((type) => (
+                      <div key={type} className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <AccessBadge type={type} />
+                          <span className="text-xs text-stone-500">
+                            {grouped.get(type)?.length ?? 0} 个入口
+                          </span>
+                        </div>
+                        <ul className="space-y-2">
+                          {(grouped.get(type) ?? []).map((point) => (
+                            <li
+                              key={point.id}
+                              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-stone-200 px-3 py-2"
+                            >
+                              <a
+                                href={point.url}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                className="text-sm font-medium text-accent underline decoration-dotted underline-offset-2 hover:text-teal-800"
+                              >
+                                前往获取 · {accessLabel(point.access_type)} ↗
+                              </a>
+                              <span className="text-xs text-stone-500">
+                                {resource.source_name}
+                                {point.format !== "unknown" ? ` · ${point.format.toUpperCase()}` : ""}
+                                {resource.language ? ` · ${resource.language}` : ""}
+                              </span>
+                              {conditionLabels(point).map((label) => (
+                                <span
+                                  key={label}
+                                  className="obs-badge border-stone-200 bg-white text-stone-600"
+                                >
+                                  {label}
+                                </span>
+                              ))}
+                              <StatusBadge status={point.status} />
+                              <span className="text-xs text-stone-400">
+                                最近验证：{formatDate(point.last_checked_at)}
+                                {point.http_status ? ` · HTTP ${point.http_status}` : ""}
+                              </span>
+                              <span className="ml-auto">
+                                <FeedbackButton targetUrl={point.url} workId={work.work_id} />
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
         ))}

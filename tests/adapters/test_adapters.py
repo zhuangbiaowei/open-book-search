@@ -15,6 +15,7 @@ from obs_adapters.openlibrary import OpenLibraryAdapter
 from obs_adapters.shuge import ShugeAdapter
 from obs_adapters.standardebooks import StandardEbooksAdapter
 from obs_adapters.sybil_library import SybilLibraryAdapter
+from obs_adapters.verified_links import VerifiedLinksAdapter
 from obs_core.models import AccessType, AdapterQuery, Format
 
 from tests.helpers import fixture_json, fixture_text
@@ -856,3 +857,63 @@ async def test_sybil_library_sync_maps_public_domain_metadata_and_paginates():
     assert confession.translators == ["Aylmer Maude"]
     assert confession.source_url.startswith("https://standardebooks.org/")
     assert [ap.access_type for ap in confession.access_points] == [AccessType.FREE_ONLINE_READ]
+
+
+VERIFIED_LINKS_YAML = """resources:
+  - id: kobo-tw-shengbide-zangli
+    title: "聖彼得的送葬隊伍"
+    aliases: ["圣彼得的葬礼", "聖彼得的葬禮", "ペテロの葬列"]
+    authors: ["宮部美幸"]
+    author_aliases: ["宫部美雪"]
+    language: zh
+    publisher: Kobo
+    source_url: https://www.kobo.com/tw/zh/ebook/WJDU5pBIGDaSYLdf4zp7mA
+    metadata_license: curated_manual_verification
+    access_points:
+      - access_type: purchase
+        url: https://www.kobo.com/tw/zh/ebook/WJDU5pBIGDaSYLdf4zp7mA
+        format: unknown
+        region: TW
+        requires_auth: true
+        drm_free: null
+  - id: hyread-tw-shengbide-zangli
+    title: "聖彼得的送葬隊伍"
+    aliases: ["圣彼得的葬礼", "聖彼得的葬禮", "ペテロの葬列"]
+    authors: ["宮部美幸"]
+    author_aliases: ["宫部美雪"]
+    language: zh
+    publisher: HyRead ebook
+    source_url: https://ebook.hyread.com.tw/bookDetail.jsp?id=337063
+    metadata_license: curated_manual_verification
+    access_points:
+      - access_type: library_borrow
+        url: https://ebook.hyread.com.tw/bookDetail.jsp?id=337063
+        format: unknown
+        region: TW
+        requires_auth: true
+        drm_free: null
+"""
+
+
+@pytest.mark.asyncio
+async def test_verified_links_matches_alias_and_maps_explicit_conditions(tmp_path):
+    path = tmp_path / "verified_resources.yaml"
+    path.write_text(VERIFIED_LINKS_YAML, encoding="utf-8")
+    adapter = _adapter(VerifiedLinksAdapter, options={"resources_path": str(path)})
+    try:
+        result = await adapter.search(AdapterQuery(text="圣彼得的葬礼", alternatives=("聖彼得的送葬隊伍",)))
+        by_id = {record.source_record_id: record for record in result.records}
+        assert set(by_id) == {"kobo-tw-shengbide-zangli", "hyread-tw-shengbide-zangli"}
+        kobo = by_id["kobo-tw-shengbide-zangli"]
+        assert kobo.title == "聖彼得的送葬隊伍"
+        assert kobo.source_url == "https://www.kobo.com/tw/zh/ebook/WJDU5pBIGDaSYLdf4zp7mA"
+        assert kobo.access_points[0].access_type is AccessType.PURCHASE
+        assert kobo.access_points[0].region == "TW"
+        assert kobo.access_points[0].requires_auth is True
+        assert kobo.access_points[0].drm_free is None
+        assert all(ap.access_type is not AccessType.FREE_DOWNLOAD for ap in kobo.access_points)
+        hyread = by_id["hyread-tw-shengbide-zangli"]
+        assert hyread.access_points[0].access_type is AccessType.LIBRARY_BORROW
+        assert hyread.access_points[0].url == "https://ebook.hyread.com.tw/bookDetail.jsp?id=337063"
+    finally:
+        await adapter.aclose()

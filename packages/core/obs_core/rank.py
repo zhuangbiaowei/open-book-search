@@ -195,6 +195,9 @@ class Ranker:
         targets = [candidate.title]
         if candidate.original_title:
             targets.append(candidate.original_title)
+        for edition in candidate.editions:
+            if edition.title and edition.title not in targets:
+                targets.append(edition.title)
         best = 0.0
         for variant in queries:
             for target in targets:

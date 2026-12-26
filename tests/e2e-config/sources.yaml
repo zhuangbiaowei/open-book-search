@@ -1,4 +1,6 @@
-# E2E 测试配置：禁用所有实时/批量连接器，保证测试不访问外网、结果确定。
+# E2E 测试配置：禁用所有外部网络连接器，保证测试不访问外网、结果确定。
+# swarmholler 仅读取本地临时 SQLite 夹具（tests/.e2e-swarmholler），不发起网络请求，
+# 用于覆盖“连接器 → 入库 → API → 下载按钮 → 本机 CLI”的完整回归链路。
 sources:
   gutenberg: {enabled: false}
   openlibrary: {enabled: false}
@@ -8,4 +10,15 @@ sources:
   oapen: {enabled: false}
   standardebooks: {enabled: false}
   shuge: {enabled: false}
-  swarmholler: {enabled: false}
+  swarmholler:
+    enabled: true
+    timeout_ms: 3000
+    rate_limit_rpm: 120
+    options:
+      catalog_dir_env: OBS_E2E_SWARMHOLLER_DIR
+      download_enabled: true
+      # 仅 E2E 缩短“无进展后显示取消按钮”的阈值，便于快速验证取消交互
+      stall_timeout_seconds: 1
+  manycopies: {enabled: false}
+  sybil_library: {enabled: false}
+  verified_links: {enabled: false}

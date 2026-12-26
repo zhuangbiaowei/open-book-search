@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 本地/CI 运行 Web E2E（Playwright）：
 # 1) 使用独立数据库 obs_e2e（自动创建并迁移）
-# 2) 写入确定性种子数据（tests/e2e-config 禁用全部外部数据源，不访问外网）
-# 3) 启动 API（8001）与 Web（3100）并运行 6 条主路径用例
+# 2) 写入确定性种子数据 + 本地 Swarmholler 夹具（tests/e2e-config 禁用外部网络，不访问外网）
+# 3) 启动 API（8001）与 Web（3100）并运行主路径 + 下载按钮回归用例
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -29,6 +29,9 @@ export OBS_DATABASE_URL="$E2E_DB_URL"
 export OBS_REDIS_URL="redis://127.0.0.1:1/0"
 export OBS_CONFIG_DIR="$ROOT/tests/e2e-config"
 export OBS_MODE="private"
+# 本地 Swarmholler 夹具目录与假 CLI 调用日志：供 API 连接器/下载服务与 Playwright 用例共享
+export OBS_E2E_SWARMHOLLER_DIR="$ROOT/tests/.e2e-swarmholler"
+export OBS_E2E_CLI_LOG="$OBS_E2E_SWARMHOLLER_DIR/cli-invocations.jsonl"
 
 .venv/bin/obs db upgrade head >/dev/null
 .venv/bin/python scripts/seed_e2e.py

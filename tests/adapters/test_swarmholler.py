@@ -155,3 +155,74 @@ async def test_env_var_overrides_catalog_dir(tmp_path: Path, monkeypatch) -> Non
         assert [r.title for r in result.records] == ["Dune"]
     finally:
         await adapter.aclose()
+
+
+def _build_libgen_fixture(directory: Path, rows: list[tuple]) -> Path:
+    import sqlite3
+
+    directory.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(directory / "libgen.db")
+    con.executescript(
+        """
+        create table books(family text, id integer, md5 blob, title text, author text,
+                           year text, lang text, extension text);
+        create virtual table terms using fts5(title, author, content='books',
+            tokenize='unicode61 remove_diacritics 2', detail=column, columnsize=0);
+        """
+    )
+    con.executemany("insert into books values(?,?,?,?,?,?,?,?)", rows)
+    con.execute("insert into terms(terms) values('rebuild')")
+    con.commit()
+    con.close()
+    return directory
+
+
+@pytest.mark.asyncio
+async def test_same_title_author_different_formats_retained_in_both_orders(tmp_path: Path) -> None:
+    """同书名、同作者、不同格式的两个资源必须保留；交换源返回顺序也不能丢弃其中一个。"""
+    md5 = "1" * 32
+    downloadable = (
+        "fiction",
+        1,
+        bytes.fromhex(md5),
+        "Same Title",
+        "Author, Ada",
+        "2024",
+        "en",
+        "epub",
+    )
+    metadata_only = (
+        "fiction",
+        2,
+        None,
+        "Same Title",
+        "Author, Ada",
+        "2024",
+        "en",
+        "pdf",
+    )
+
+    for order, rows in (
+        ("downloadable_first", [downloadable, metadata_only]),
+        ("downloadable_last", [metadata_only, downloadable]),
+    ):
+        catalog_dir = _build_libgen_fixture(tmp_path / order, rows)
+        adapter = _adapter(catalog_dir)
+        try:
+            result = await adapter.search(AdapterQuery(text="Same Title", page_size=10))
+        finally:
+            await adapter.aclose()
+
+        assert len(result.records) == 2, order
+        assert [r.source_record_id for r in result.records] == [
+            f"libgen:fiction:{r[1]}" for r in rows
+        ]
+        assert {r.formats[0] for r in result.records} == {Format.EPUB, Format.PDF}
+        downloads = [
+            (r.source_record_id, r.extra.get("swarmholler_download"))
+            for r in result.records
+            if r.extra.get("swarmholler_download")
+        ]
+        assert len(downloads) == 1, order
+        assert downloads[0][0] == "libgen:fiction:1"
+        assert downloads[0][1]["md5"] == md5

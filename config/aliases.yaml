@@ -119,6 +119,9 @@ titles:
     aliases: ["神曲", "神曲·地狱篇", "La Divina Commedia", "Divina Commedia", "Göttliche Komödie", "Divine Comedy"]
   - canonical: "Meditations"
     aliases: ["沉思录", "沉思錄", "马上沉思录"]
+  # 宫部美雪《圣彼得的葬礼》：简体/繁体/日文原名（需求单 Case 1）
+  - canonical: "圣彼得的葬礼"
+    aliases: ["聖彼得的葬禮", "聖彼得的送葬隊伍", "圣彼得的送葬队伍", "ペテロの葬列"]
 
 # 仅用于搜索召回的相关作品组（不参与归并/身份判定）：
 # 同系列的不同作品（如福尔摩斯的各短篇集）互为「相关」，搜任一写法都能召回整个系列，
@@ -199,3 +202,5 @@ authors:
     aliases: ["但丁", "Dante"]
   - canonical: "Miguel de Cervantes"
     aliases: ["塞万提斯", "塞萬提斯", "Cervantes"]
+  - canonical: "宫部美雪"
+    aliases: ["宮部美幸", "宫部美幸", "宮部美雪", "宮部みゆき", "宫部みゆき", "Miyabe Miyuki"]

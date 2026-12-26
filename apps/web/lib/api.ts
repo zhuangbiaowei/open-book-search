@@ -40,6 +40,9 @@ export interface AccessPointBrief {
   currency: string | null;
   requires_auth: boolean;
   last_checked_at: string | null;
+  edition_id?: string | null;
+  edition_title?: string | null;
+  edition_language?: string | null;
 }
 
 export interface AccessPointFull extends AccessPointBrief {
@@ -47,6 +50,18 @@ export interface AccessPointFull extends AccessPointBrief {
   drm_free: boolean | null;
   http_status: number | null;
   latency_ms: number | null;
+}
+
+export interface DownloadOption {
+  resource_id: string;
+  edition_id: string;
+  edition_title: string;
+  edition_language: string | null;
+  format: string;
+  source_id: string;
+  provider: string;
+  available: boolean;
+  unavailable_reason?: string | null;
 }
 
 export interface SearchResultItem {
@@ -64,6 +79,7 @@ export interface SearchResultItem {
   available_formats: string[];
   primary_access: AccessPointBrief | null;
   access_points: AccessPointBrief[];
+  downloads: DownloadOption[];
   source_ids: string[];
 }
 
@@ -79,17 +95,20 @@ export interface SearchResponse {
   rank_config_version: string;
   cache: string;
   queried_sources?: string[];
+  discovery_scheduled?: number | null;
 }
 
 export interface ResourceOut {
   resource_id: string;
   source_id: string;
+  source_record_id?: string | null;
   source_name: string;
   format: string;
   language: string | null;
   metadata_license: string | null;
   source_url: string | null;
   access_points: AccessPointFull[];
+  download?: DownloadOption | null;
 }
 
 export interface EditionOut {
@@ -108,6 +127,7 @@ export interface EditionOut {
   cover_url: string | null;
   toc: string[];
   subjects: string[];
+  variant_note?: string | null;
   resources: ResourceOut[];
 }
 

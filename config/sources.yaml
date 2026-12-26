@@ -70,6 +70,13 @@ sources:
     options:
       catalog_dir: /home/zhuangbiaowei/Projects/swarmholler
       catalog_dir_env: OBS_SWARMHOLLER_DIR
+      # Swarmholler CLI 搜索与下载（文件仅保存在本机 download_dir，不由 OBS 托管/分发）
+      download_enabled: true
+      search_timeout_seconds: 30
+      # 连续无文件大小增长超过该秒数后，前端出现“取消”按钮；不会自动停止下载，
+      # 用户不点击“取消”就一直保持下载等待状态
+      stall_timeout_seconds: 180
+      # cli_path / download_dir 缺省分别为 <catalog_dir>/swarmholler、<catalog_dir>/downloads
 
   manycopies:
     # Many Copies（manycopies.org）在线保存目录：只读 search API 实时检索；
@@ -90,3 +97,11 @@ sources:
     options:
       library_url: https://library.sybilsolutions.ai/data/library.json
       batch_size: 200
+
+  verified_links:
+    # 无公开 API 平台（Kobo / HyRead 等）的人工核验资源入口：读取本地 YAML，不抓取页面、不猜测 URL。
+    enabled: true
+    timeout_ms: 3000
+    rate_limit_rpm: 120
+    options:
+      resources_path: config/verified_resources.yaml

@@ -2,6 +2,92 @@
 
 本项目遵循语义化版本；每个里程碑产出一个小版本。
 
+## 0.5.2 — 统一搜索与 Swarmholler 下载入口
+
+- **统一搜索入口**：移除独立的 Swarmholler 导航和搜索页；旧 `/swarmholler` 自动重定向到 `/search` 并保留 `q/title/author/isbn/doi` 查询词。
+  Swarmholler 仅作为后台连接器与下载执行能力存在。
+- **按资源暴露下载能力**：
+  - `swarmholler` 适配器从本地 SQLite 提取 MD5 与 CLI source_id 写入 Resource 内部映射（不暴露给公开 API）；
+  - 搜索响应新增 `downloads[]`（resource_id / edition_id / edition_title / edition_language / format / provider / available / unavailable_reason）；
+  - 作品/版本详情资源新增 `download` 状态；只有 CLI、映射就绪且私有模式才 `available=true`；
+  - 新增 `POST /api/v1/resources/{resource_id}/download`：服务端根据数据库中的资源记录生成受控 CLI 参数并启动下载；
+    移除旧的 `/api/v1/swarmholler/search` 与 `/api/v1/swarmholler/download` 任意参数接口；
+  - 相同资源的排队/下载中/已完成任务重复点击返回同一任务（`duplicate=true`）；失败任务支持重试；
+  - 下载能力仅限 `private` 本地模式；`public`/`readonly` 一律拒绝。
+- **筛选**：`/api/v1/search?downloadable=true` 与搜索页“仅显示可下载”筛选。
+- **卡死检测代替固定 600 秒超时**：下载任务不再在 600 秒总时长后强制停止，而是持续监控下载进展；
+  连续 `stall_timeout_seconds`（默认 180 秒）文件大小/已下载字节没有增长时判定失败并终止子进程，错误提示“无下载进展”；
+  CLI `--timeout` 兜底延长为 24 小时，可通过 `config/sources.yaml` 的 `swarmholler.options.stall_timeout_seconds` 调整。
+- **下载进度与状态**：下载任务新增 `phase`（queued/resolving/downloading/verifying/completed/failed）、
+  `downloaded_bytes`、`total_bytes`、`progress`、`elapsed_seconds`、`last_update_at`；后端流式读取 CLI 输出并每秒扫描
+  Swarmholler 临时下载目录更新进度，解析 aria2 进度行；关闭/取消任务时终止子进程。
+- **Web UI**：搜索结果卡片与作品详情页直接提供“下载”按钮；多个版本/格式时提供选择；显示排队中/解析种子/下载中/校验/完成/失败原因与重试，
+  展示进度条、已下载/总大小、百分比与已用时；刷新页面可从本地记录恢复任务状态；
+  保留原有在线阅读、借阅、购买和外部下载入口。
+- **测试**：更新 Swarmholler 集成测试覆盖统一搜索下载、重复点击、CLI 缺失、只读/公共模式拒绝、`downloadable` 过滤；
+  新增模拟 CLI 错误/超时/重复任务单元测试；E2E 增加旧入口重定向用例。
+
+## 0.5.1 — 集成 Swarmholler 本机搜索与下载
+
+- 新增 `SwarmhollerService`（`apps/api/obs_api/swarmholler_service.py`）：调用本机 Swarmholler CLI
+  - `search`：`--json` 搜索本地 SQLite 索引（支持 q/title/author/catalog/limit）；
+  - `start_download`：`--get <md5> --source-id <source_id> --output-dir ... --timeout ...`
+    后台任务下载并解析 `Verified <path>`，支持状态轮询与并发限制。
+- 新增 API：`GET /api/v1/swarmholler/search`、`POST /api/v1/swarmholler/download`、
+  `GET /api/v1/swarmholler/jobs/{job_id}`、`GET /api/v1/swarmholler/jobs`、`GET /api/v1/swarmholler/status`；
+  `readonly` 模式拒绝下载。
+- 新增 Web 页面 `/swarmholler` 与导航入口、详情页“在 Swarmholler 中搜索匹配文件”链接；
+  下载按钮支持轮询与成功/失败提示。
+- 配置：`swarmholler.options.download_enabled`（默认 true）、`search_timeout_seconds`、可选 `cli_path`/`download_dir`。
+- 测试：单元测试（CLI 参数、后台下载、校验路径、禁用/非法输入）+ 集成测试（API 搜索/下载/状态、readonly 拒绝）。
+
+## 0.5.0 — 资源发现与获取入口补全
+
+### 新增
+
+- **Resource Discovery 服务**（`apps/api/obs_api/discovery.py`）：
+  - 搜索命中缺少可用获取入口的 Work 后后台异步补全（响应新增 `discovery_scheduled`，不阻塞搜索延迟）；
+  - 优先用 Edition 的 ISBN-13/ISBN-10 精确查找，再用书名/作者/语言与 `config/aliases.yaml` 译名别名组合检索；
+  - 只接受连接器显式返回的资源详情页与获取入口，不根据书名、ISBN 或未知站点内部 ID 猜测链接；
+  - 经 EntityResolver（仅同一作品译名别名）确认归属，超时/失败降级、成功 6h/失败 10m 进程内 TTL 缓存，支持 `force` 重试。
+- **版本关联增强**：`IngestService.attach_record_to_work(..., reuse_edition=True)` 在发现路径复用匹配 Edition
+  （ISBN 精确命中或同语言同标题）；繁体/原文版保持独立 Edition，详情页返回 `variant_note` 明确标注版本差异。
+- **获取入口结构完善**：`Resource` 暴露 `source_record_id`；`CandidateAccess` 新增 `edition_id / edition_title / edition_language`；
+  详情页按版本与 7 类获取方式分组展示来源、语言、格式、价格/地区/登录/DRM 条件、最近验证时间与状态。
+- **API**：新增 `POST /api/v1/works/{work_id}/discover`（资源发现）与 `POST /api/v1/works/{work_id}/revalidate`（重新验证入口）；
+  `AvailabilityService.probe_work` 支持按 Work 重新探测并更新 `status/http_status/last_checked_at`。
+- **连接器**：新增内置 `verified_links`（人工核验入口，Kobo 台湾站 / HyRead ebook 等无公开 API 平台，读取
+  `config/verified_resources.yaml`，不抓取页面、不猜测 URL）；Registry 收录 12 个内置连接器；
+  `config/aliases.yaml` 新增宫部美雪/宮部美幸与《圣彼得的葬礼》↔《聖彼得的送葬隊伍》↔「ペテロの葬列」别名组。
+- **Web UI**：详情页新增「获取这本书」区域：按版本分组展示各获取方式入口、资源详情页链接与获取条件；
+  无可用入口时显示“暂未找到可用获取入口”而非断言无电子版；提供“查找可用获取渠道/重新验证入口”操作。
+- **质量指标**：`obs_eval.metrics` 新增 `access_metrics`（获取入口覆盖率、授权免费下载覆盖率、入口有效率、版本关联率）
+  与 `version_match_accuracy`；runner 输出 `access_metrics`；基线记录 `packages/eval/reports/access-baseline.json`。
+
+### 验收（五组用例均已自动化）
+
+1. 《圣彼得的葬礼》：识别宫部美雪/宮部美幸、简体 ISBN 9787559629524、繁体《聖彼得的送葬隊伍》、日文原名ペテロの葬列；
+   发现 Kobo 繁体（purchase / TW / requires_auth）与 HyRead 繁体（library_borrow / TW），挂在独立繁体 Edition，不标成简体版免费下载。
+2. 《傲慢与偏见》：Gutenberg 英文公版 `free_download` 仅关联英文版 Edition；中文译版不继承免费权利，`variant_note` 标注语言不同。
+3. 仅书目信息著作：保留原结果，发现不伪造链接，详情页显示“暂未找到可用获取入口”。
+4. 失效/超时：发现源超时快速降级并记录 `failed_sources`，原搜索正常返回；`revalidate` 可把 broken 重新验证为 valid。
+5. 同系列不同作品：福尔摩斯各短篇集仍为独立 Work，不合并、不共享获取入口。
+
+### 跨语言自动解析（替代逐条手工对照）
+
+- `TranslationLookup` 升级为 `lookup()`：从 Wikidata 图书/著作实体自动取得多语言书名 label/alias、作者 P50 多语言姓名与 QID（缓存 7 天/负缓存 10 分钟）；
+- 搜索在零结果或结果缺少可用获取入口且无手工别名命中时自动用其它语言书名重试，并通过 `wikidata:Q...` 强标识符把不同语言版本归并到同一 Work（响应新增 `wikidata_qid`）；
+- 资源发现自动使用解析出的译名/作者扩展查询与校验候选；本地索引与排序纳入 Edition 标题，已发现的其它语言版本可用对应语言书名检索；
+- `config/aliases.yaml` 定位调整为少量高频别名/纠错的快速路径，不再是跨语言发现的前置条件。
+
+### 测试与验证
+
+- 单元 + 连接器契约测试通过（新增 verified_links 契约、aliases、访问指标、Wikidata QID/作者自动解析）；
+- PostgreSQL 集成测试通过（新增 `tests/integration/test_discovery.py` 五组验收 + 超时/重新验证/后台调度）；
+- Playwright E2E **7/7** 通过（新增仅书目信息详情页用例）；
+- `obs connector registry verify` 12/12 approved；`ruff check`、Web `tsc --noEmit` 通过。
+- 开发报告与当前数据源能力/限制见 `docs/resource-discovery-report.md`。
+
 ## 0.4.6 — 本机构建 Swarmholler 索引（swarmholler.db / libgen.db / zlib3.db）
 
 - 按 Swarmholler 流程构建并接入三份本地索引（约 4.5GB SQLite，共 2210 万条记录）：

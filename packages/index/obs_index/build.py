@@ -72,15 +72,22 @@ def build_work_doc(work: Work, alias_table: Any = None) -> WorkDoc:
 
     title_norm = normalize_title(work.title)
     authors = [normalize_author(a) for a in work.authors]
+    edition_titles = [
+        edition.title
+        for edition in work.editions
+        if edition.title and edition.title not in {work.title, work.original_title}
+    ]
     search_text = _search_text(
-        work.title,
+        " ".join([work.title, *(edition_titles or [])]),
         work.original_title,
         _author_search_terms([*authors, *work.authors], alias_table),
         work.subjects,
         work.description,
         work.identifiers,
     )
-    pinyin_source = " ".join(part for part in (work.title, work.original_title) if part)
+    pinyin_source = " ".join(
+        part for part in (work.title, work.original_title, *(edition_titles or [])) if part
+    )
     return WorkDoc(
         work_id=work.id,
         title=work.title,

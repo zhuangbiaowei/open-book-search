@@ -88,3 +88,41 @@ def test_dedup_pairs_accuracy_meets_threshold() -> None:
     report = evaluate_pairs(REPO_ROOT / "packages/eval/dedup_pairs.jsonl")
     assert report["total"] >= 30
     assert report["accuracy"] >= 0.95
+
+
+def test_access_metrics_and_version_match_accuracy():
+    from obs_eval.metrics import access_metrics, version_match_accuracy
+
+    results = [
+        {
+            "access_points": [
+                {
+                    "access_type": "free_download",
+                    "status": "valid",
+                    "edition_id": "e1",
+                }
+            ]
+        },
+        {
+            "access_points": [
+                {"access_type": "metadata_only", "status": "valid", "edition_id": "e2"}
+            ]
+        },
+        {
+            "access_points": [
+                {"access_type": "purchase", "status": "broken", "edition_id": None}
+            ]
+        },
+    ]
+    metrics = access_metrics(results)
+    assert metrics["results"] == 3
+    assert metrics["access_coverage"] == round(1 / 3, 4)
+    assert metrics["authorized_free_download_coverage"] == round(1 / 3, 4)
+    assert metrics["entry_validity_rate"] == round(2 / 3, 4)
+    assert metrics["edition_link_rate"] == round(2 / 3, 4)
+    assert version_match_accuracy(
+        [
+            {"edition_id": "e1", "expected_edition_id": "e1"},
+            {"edition_id": "e2", "expected_edition_id": "e3"},
+        ]
+    ) == 0.5

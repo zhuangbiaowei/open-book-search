@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 from obs_core.normalize import author_similarity, title_similarity
 
-from obs_eval.metrics import hit_at_k, mrr, ndcg_at_k, summarize
+from obs_eval.metrics import access_metrics, hit_at_k, mrr, ndcg_at_k, summarize
 
 
 @dataclass
@@ -113,6 +113,7 @@ async def evaluate(
                 "partial": bool(payload.get("partial")),
                 "results_count": len(results),
                 "top_titles": [result.get("title") for result in results[:3]],
+                "access": access_metrics(results),
             }
 
         outcomes = await asyncio.gather(*(evaluate_one(item) for item in queries))

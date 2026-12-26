@@ -60,6 +60,9 @@ class AvailabilityService:
         async with self.session_factory() as session:
             rows = [tuple(row) for row in (await session.execute(stmt)).all()]
 
+        return await self._probe_rows(rows)
+
+    async def _probe_rows(self, rows: list[tuple[Any, ...]]) -> dict[str, int]:
         stats: dict[str, int] = {"checked": 0, "valid": 0, "broken": 0, "unverified": 0, "skipped": 0}
         if not rows:
             return stats
@@ -116,3 +119,24 @@ class AvailabilityService:
         if affected_works and self.ingest is not None:
             await self.ingest.reindex_works(sorted(affected_works))
         return stats
+
+    async def probe_work(self, work_id: str, limit: int = 100) -> dict[str, int]:
+        """按需重新验证某个 Work 的全部访问入口（包含 broken，便于恢复）。"""
+        stmt = (
+            select(
+                AccessPoint.id,
+                AccessPoint.url,
+                AccessPoint.access_type,
+                AccessPoint.format,
+                Resource.source_id,
+                Edition.work_id,
+            )
+            .join(Resource, AccessPoint.resource_id == Resource.id)
+            .join(Edition, Resource.edition_id == Edition.id)
+            .where(Edition.work_id == work_id)
+            .order_by(AccessPoint.last_checked_at.asc().nullsfirst())
+            .limit(limit)
+        )
+        async with self.session_factory() as session:
+            rows = [tuple(row) for row in (await session.execute(stmt)).all()]
+        return await self._probe_rows(rows)

@@ -8,7 +8,7 @@ from obs_core.models import AccessType
 def test_builtin_registry_loads_all_sources() -> None:
     registry = load_builtin_adapters({})
     adapters = registry.all()
-    assert len(adapters) == 11
+    assert len(adapters) == 12
     ids = {adapter.source_id for adapter in adapters}
     assert ids == {
         "gutenberg",
@@ -22,6 +22,7 @@ def test_builtin_registry_loads_all_sources() -> None:
         "swarmholler",
         "manycopies",
         "sybil_library",
+        "verified_links",
     }
 
 

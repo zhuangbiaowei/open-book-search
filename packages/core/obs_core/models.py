@@ -100,6 +100,7 @@ class Resource:
     language: str | None = None
     metadata_license: str | None = None
     source_url: str | None = None
+    raw: dict[str, Any] = field(default_factory=dict)
     access_points: list[AccessPoint] = field(default_factory=list)
 
 
@@ -199,6 +200,9 @@ class AdapterRecord:
             ids.add(f"doi:{doi}")
         if self.oclc:
             ids.add(f"oclc:{self.oclc.strip().lower()}")
+        qid = (self.extra or {}).get("wikidata_qid") if isinstance(self.extra, dict) else None
+        if qid:
+            ids.add(f"wikidata:{str(qid).strip().lower()}")
         return ids
 
 
@@ -322,6 +326,7 @@ class Query:
     access_type: AccessType | None = None
     format: Format | None = None
     sort: Literal["relevance", "availability", "year"] = "relevance"
+    downloadable: bool = False
     page: int = 1
     page_size: int = 20
 
@@ -347,6 +352,7 @@ class ParsedQuery:
     access_type: AccessType | None = None
     format: Format | None = None
     sort: Literal["relevance", "availability", "year"] = "relevance"
+    downloadable: bool = False
     page: int = 1
     page_size: int = 20
 
@@ -415,6 +421,26 @@ class CandidateAccess:
     requires_auth: bool = False
     last_checked_at: str | None = None
     http_status: int | None = None
+    # 所属版本（用于前端区分同一 Work 下的不同语言/译本入口）
+    edition_id: str | None = None
+    edition_title: str | None = None
+    edition_language: str | None = None
+
+
+@dataclass
+class CandidateDownload:
+    """具体 resource 的可下载能力（由服务端根据 Swarmholler 元数据与运行状态判定）。"""
+
+    resource_id: str
+    edition_id: str
+    edition_title: str
+    edition_language: str | None
+    format: Format
+    source_id: str
+    source_record_id: str
+    catalog: str
+    md5: str | None = None
+    download_source_id: str | None = None
 
 
 @dataclass
@@ -443,6 +469,7 @@ class WorkCandidate:
     identifiers: set[str] = field(default_factory=set)
     editions: list[CandidateEdition] = field(default_factory=list)
     access_points: list[CandidateAccess] = field(default_factory=list)
+    downloads: list[CandidateDownload] = field(default_factory=list)
     source_ids: list[str] = field(default_factory=list)
     provisional: bool = False
     from_index: bool = False

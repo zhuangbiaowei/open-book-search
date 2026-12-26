@@ -74,6 +74,7 @@ def test_plan_routes_text_query_to_live_capable_sources_only() -> None:
         "shuge",
         "swarmholler",
         "manycopies",
+        "verified_links",
     }
     assert "doab" not in plan.live_sources
     assert "standardebooks" not in plan.live_sources
@@ -83,7 +84,7 @@ def test_plan_routes_isbn_query_only_to_isbn_sources() -> None:
     planner = QueryPlanner()
     parsed = planner.parse(Query(isbn="9780141439518"))
     plan = planner.plan(parsed, _manifests())
-    assert set(plan.live_sources) == {"openlibrary", "internetarchive", "googlebooks"}
+    assert set(plan.live_sources) == {"openlibrary", "internetarchive", "googlebooks", "verified_links"}
 
 
 def test_plan_doi_query_routes_only_to_sources_declaring_doi() -> None:

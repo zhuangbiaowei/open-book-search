@@ -27,6 +27,7 @@ async def search(
     access_type: AccessType | None = Query(None, description="获取方式过滤"),
     format: Format | None = Query(None, description="文件格式过滤"),
     sort: Literal["relevance", "availability", "year"] = Query("relevance"),
+    downloadable: bool = Query(False, description="仅显示存在可执行 CLI 下载能力的资源"),
     page: int = Query(1, ge=1, le=1000),
     page_size: int = Query(20, ge=1, le=50),
     explain: bool = Query(False, description="返回每条结果的排序特征（调试用）"),
@@ -48,6 +49,7 @@ async def search(
         access_type=access_type,
         format=format,
         sort=sort,
+        downloadable=downloadable,
         page=page,
         page_size=page_size,
     )

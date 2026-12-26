@@ -171,6 +171,9 @@ def _identifier_pairs(record: AdapterRecord) -> list[tuple[str, str]]:
         pairs.append(("doi", record.doi.lower()))
     if record.oclc:
         pairs.append(("oclc", record.oclc.lower()))
+    qid = (record.extra or {}).get("wikidata_qid") if isinstance(record.extra, dict) else None
+    if qid:
+        pairs.append(("wikidata", str(qid).strip().lower()))
     return pairs
 
 
@@ -219,6 +222,24 @@ class IngestService:
         if affected:
             await self.reindex_works(sorted(affected))
         return results
+
+    async def attach_work_identifier(self, work_id: str, kind: str, value: str) -> None:
+        """给 Work 补充外部权威标识（如 wikidata:Q...），用于跨语言版本自动归并。"""
+        normalized = str(value or "").strip().lower()
+        if not normalized:
+            return
+        token = f"{kind.lower()}:{normalized}"
+        async with self.session_factory() as session:
+            work = await session.get(Work, work_id)
+            if work is None:
+                return
+            existing = [str(i) for i in (work.identifiers or [])]
+            if token.lower() not in {item.lower() for item in existing}:
+                existing.append(token)
+                work.identifiers = existing
+            await self._ensure_identifier(session, "work", work_id, kind.lower(), normalized)
+            await session.commit()
+        await self.reindex_works([work_id])
 
     async def reindex_works(self, work_ids: Sequence[str]) -> None:
         if not work_ids:
@@ -359,29 +380,80 @@ class IngestService:
             created_work=created_work,
         )
 
+    async def _find_matching_edition(
+        self, session: AsyncSession, work_id: str, record: AdapterRecord
+    ) -> Edition | None:
+        """在指定 Work 下寻找可复用 Edition（仅 resource discovery 使用）。
+
+        规则：ISBN 精确命中优先；若双方都有 ISBN 且不一致则不合并；否则同语言 + 归一标题相同才复用。
+        不同语言、不同译名/版次保持为独立 Edition，避免把繁体/原文入口挂到简体版上。
+        """
+        editions = (
+            await session.execute(select(Edition).where(Edition.work_id == work_id))
+        ).scalars().all()
+        if not editions:
+            return None
+        rec_title = normalize_title(record.title)
+        rec_isbns = {v for v in (record.isbn13, record.isbn10) if v}
+        for edition in editions:
+            ed_isbns = {v for v in (edition.isbn13, edition.isbn10) if v}
+            if rec_isbns and ed_isbns and rec_isbns & ed_isbns:
+                return edition
+            if rec_isbns and ed_isbns and not (rec_isbns & ed_isbns):
+                continue
+            if record.language and edition.language and record.language != edition.language:
+                continue
+            if rec_title and normalize_title(edition.title) == rec_title:
+                return edition
+        return None
+
     async def _create_edition_resource(
-        self, session: AsyncSession, work: Work, record: AdapterRecord
+        self,
+        session: AsyncSession,
+        work: Work,
+        record: AdapterRecord,
+        *,
+        reuse_edition: bool = False,
     ) -> tuple[Edition, Resource]:
         """在指定 Work 下创建 Edition / Resource / AccessPoints / 标识符，并合并 Work 字段。"""
-        edition = Edition(
-            id=new_ulid(),
-            work_id=work.id,
-            title=record.title,
-            subtitle=None,
-            language=record.language,
-            publisher=record.publisher,
-            published_year=record.published_year,
-            isbn10=record.isbn10,
-            isbn13=record.isbn13,
-            translators=list(record.translators),
-            pages=None,
-            cover_url=record.cover_url,
-            toc=list(record.toc),
-            subjects=list(record.subjects),
-            fingerprint=fingerprint(record.title, record.authors),
+        edition = (
+            await self._find_matching_edition(session, work.id, record)
+            if reuse_edition
+            else None
         )
-        session.add(edition)
-        await session.flush()
+        if edition is None:
+            edition = Edition(
+                id=new_ulid(),
+                work_id=work.id,
+                title=record.title,
+                subtitle=None,
+                language=record.language,
+                publisher=record.publisher,
+                published_year=record.published_year,
+                isbn10=record.isbn10,
+                isbn13=record.isbn13,
+                translators=list(record.translators),
+                pages=None,
+                cover_url=record.cover_url,
+                toc=list(record.toc),
+                subjects=list(record.subjects),
+                fingerprint=fingerprint(record.title, record.authors),
+            )
+            session.add(edition)
+            await session.flush()
+        else:
+            # 复用已有 Edition 时补充其缺失字段（不覆盖已有内容）
+            for attr, value in (
+                ("publisher", record.publisher),
+                ("published_year", record.published_year),
+                ("isbn10", record.isbn10),
+                ("isbn13", record.isbn13),
+                ("cover_url", record.cover_url),
+            ):
+                if value and not getattr(edition, attr, None):
+                    setattr(edition, attr, value)
+            if record.translators and not edition.translators:
+                edition.translators = list(record.translators)
 
         resource = Resource(
             id=new_ulid(),
@@ -409,7 +481,12 @@ class IngestService:
         return edition, resource
 
     async def attach_record_to_work(
-        self, record: AdapterRecord, work_id: str, actor: str = "review"
+        self,
+        record: AdapterRecord,
+        work_id: str,
+        actor: str = "review",
+        *,
+        reuse_edition: bool = False,
     ) -> IngestResult:
         """把一条记录强制挂到指定 Work 下（复核队列人工确认合并时使用）。"""
         normalized = normalize_record(record)
@@ -434,7 +511,9 @@ class IngestService:
                     decision_type="existing_resource",
                     created_work=False,
                 )
-            edition, resource = await self._create_edition_resource(session, work, normalized)
+            edition, resource = await self._create_edition_resource(
+                session, work, normalized, reuse_edition=reuse_edition
+            )
             session.add(
                 EditLog(
                     id=new_ulid(),

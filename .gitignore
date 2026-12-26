@@ -29,3 +29,6 @@ apps/web/.env.local
 *.mobi
 *.azw3
 *.pdf
+
+# E2E 本地 Swarmholler 夹具（种子脚本生成，含假 CLI 与调用日志）
+tests/.e2e-swarmholler/

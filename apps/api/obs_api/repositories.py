@@ -124,6 +124,7 @@ def resource_to_domain(row: Resource, access_points: Sequence[AccessPoint]) -> c
         language=row.language,
         metadata_license=row.metadata_license,
         source_url=row.source_url,
+        raw=dict(row.raw or {}),
         access_points=[access_point_to_domain(ap) for ap in access_points],
     )
 
@@ -263,6 +264,7 @@ async def load_work_candidates(
         )
         candidate_editions: list[core.CandidateEdition] = []
         access_points: list[core.CandidateAccess] = []
+        downloads: list[core.CandidateDownload] = []
         source_ids: set[str] = set()
         identifiers: set[str] = set(work.identifiers or [])
         normalized_identifiers = {i.lower() for i in identifiers}
@@ -271,6 +273,24 @@ async def load_work_candidates(
             formats: list[core.Format] = []
             for resource in resources_by_edition.get(edition.id, []):
                 source_ids.add(resource.source_id)
+                raw = resource.raw if isinstance(resource.raw, dict) else {}
+                extra = raw.get("extra") if isinstance(raw.get("extra"), dict) else {}
+                swarm_dl = extra.get("swarmholler_download") if isinstance(extra, dict) else None
+                if isinstance(swarm_dl, dict) and swarm_dl.get("md5") and swarm_dl.get("source_id"):
+                    downloads.append(
+                        core.CandidateDownload(
+                            resource_id=resource.id,
+                            edition_id=edition.id,
+                            edition_title=edition.title,
+                            edition_language=edition.language,
+                            format=core.Format(resource.format),
+                            source_id=resource.source_id,
+                            source_record_id=resource.source_record_id,
+                            catalog=str(swarm_dl.get("catalog") or "books"),
+                            md5=str(swarm_dl.get("md5")),
+                            download_source_id=str(swarm_dl.get("source_id")),
+                        )
+                    )
                 if resource.format != core.Format.UNKNOWN.value:
                     fmt = core.Format(resource.format)
                     if fmt not in formats:
@@ -292,6 +312,9 @@ async def load_work_candidates(
                             requires_auth=ap.requires_auth,
                             last_checked_at=ap.last_checked_at.isoformat() if ap.last_checked_at else None,
                             http_status=ap.http_status,
+                            edition_id=edition.id,
+                            edition_title=edition.title,
+                            edition_language=edition.language,
                         )
                     )
             if edition.isbn13:
@@ -322,6 +345,7 @@ async def load_work_candidates(
             identifiers=normalized_identifiers,
             editions=candidate_editions,
             access_points=access_points,
+            downloads=downloads,
             source_ids=sorted(source_ids),
             provisional=work.provisional,
             from_index=True,

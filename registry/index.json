@@ -232,6 +232,27 @@
         "reviewed_at": "2026-12-24",
         "notes": "内置连接器；核查记录 docs/sources/sybil_library.md"
       }
+    },
+    {
+      "id": "verified_links",
+      "name": "人工核验入口",
+      "version": "0.1.0",
+      "kind": "metadata",
+      "description": "人工核验的电子书资源详情页与获取条件（Kobo、HyRead 等无公开 API 平台；本地 YAML，不抓取页面、不猜测 URL）。",
+      "origin": "builtin",
+      "package": "obs-adapters",
+      "contributor": "open-book-search",
+      "maintainers": [
+        "open-book-search"
+      ],
+      "license": "Apache-2.0",
+      "metadata_license": "curated_manual_verification",
+      "checksum": null,
+      "review": {
+        "status": "approved",
+        "reviewed_at": "2026-12-24",
+        "notes": "内置连接器；核查记录 docs/sources/verified_links.md"
+      }
     }
   ]
 }

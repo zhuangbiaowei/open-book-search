@@ -10,7 +10,7 @@
 | 接入方式 | 本地 SQLite 只读连接（`file:...?mode=ro`），FTS5 `MATCH` 查询，在线程池中执行（不阻塞事件循环） |
 | 元数据许可 | `mixed_item_licenses`：随各目录条目而定（见下“访问类型策略”）；`arxiv` → `arxiv_open_access`，`papers`（IACR ePrint）→ 条目的 `rights`（缺省 `iacr_eprint`），其余 → `mixed_local_catalog` |
 | 限流/超时 | 120 次/分钟（本地磁盘读取，不涉及网络） |
-| 能力 | 实时检索：`keyword` `title` `author` `doi`；不支持 ISBN 检索（`isbn13/isbn10` 查询返回空）与批量同步 |
+| 能力 | 实时检索：`keyword` `title` `author` `doi`；不支持 ISBN 检索（`isbn13/isbn10` 查询返回空）与批量同步；另提供本机 Swarmholler CLI 搜索/下载 API（`/api/v1/swarmholler/*`） |
 
 ## 访问类型策略（与《产品规划》"尊重知识产权"一致）
 
@@ -103,3 +103,22 @@ OBS 的 `swarmholler` 连接器默认 `catalog_dir=/home/zhuangbiaowei/Projects/
 
 本地个人书库型连接器，不联网、不托管文件；仅把索引命中作为书目发现来源，非开放条目不出现在获取入口中。
 是否启用可在 `config/sources.yaml` 中通过 `enabled` 控制（`obs sources disable swarmholler`）。
+
+
+## Swarmholler CLI 搜索与下载集成（本机可选功能）
+
+- 新增 `apps/api/obs_api/swarmholler_service.py`，通过子进程调用本机
+  `<catalog_dir>/swarmholler` CLI（默认 `/home/zhuangbiaowei/Projects/swarmholler/swarmholler`）：
+  - 下载：`swarmholler --get <md5> --source-id <source_id> --output-dir <download_dir> --timeout <timeout>`
+  - 命令行参数全部由后端根据数据库中的资源记录生成；客户端只提交 `resource_id`，不能提交任意命令/路径/shell 参数。
+- Swarmholler 作为后台资源连接器参与统一搜索：适配器从本地 SQLite 提取 md5/source_id 写入 Resource.raw 的内部下载映射
+  （仅用于服务端判定与下载，不在公开 API 响应中暴露 MD5）。
+- API：`POST /api/v1/resources/{resource_id}/download`、`GET /api/v1/swarmholler/jobs/{job_id}`、`GET /api/v1/swarmholler/status`；
+  搜索响应按具体资源返回 `downloads[]`（含版本/格式/可用性），详情页资源返回 `download` 状态；支持 `downloadable=true` 过滤。
+- Web：统一搜索页与详情页直接显示“下载”按钮/版本格式选择与任务状态；旧 `/swarmholler` 页面重定向到 `/search` 保留查询词。
+- 配置（`config/sources.yaml` 的 `swarmholler.options`）：`download_enabled`（默认 `true`）、
+  `search_timeout_seconds`（默认 30）、`stall_timeout_seconds`（连续无文件增长超过该秒数后前端出现
+  “取消”按钮，默认 180s；不会自动停止下载）、可选 `cli_path`、`download_dir`；
+  `OBS_SWARMHOLLER_DIR` 仍可覆盖目录。
+- 安全与边界：文件仅由本机 Swarmholler 下载到本机目录，OBS 不托管、不代理、不对外分发；`readonly` 模式拒绝下载；
+  下载需要 `releases.db` 映射与可达 peer；请只下载你有权限获取的文件（详见 `/home/zhuangbiaowei/Projects/swarmholler/USAGE.md`）。
